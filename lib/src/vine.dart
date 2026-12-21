@@ -148,16 +148,16 @@ final class Validator implements VineValidatorContract {
   }
 
   T validate<T>(dynamic data) {
+    reporter.clear();
     _validatorContext.data = data;
     _rootField.reset('', data);
 
     _compiled(_validatorContext, _rootField);
 
     if (reporter.hasError) {
-      throw reporter.createError({'errors': reporter.errors});
+      throw reporter.createError({'errors': List.of(reporter.errors)});
     }
 
-    reporter.clear();
     return _rootField.value;
   }
 }

@@ -57,6 +57,52 @@ void main() {
       expect(() => validator.validate({'name': 'John'}), returnsNormally);
       expect(() => validator.validate({'name': 'Jane'}), returnsNormally);
     });
+
+    test('accepts a valid value after a rejected one', () {
+      final validator = vine.compile(vine.object({'id': vine.string()}));
+
+      expect(() => validator.validate({'id': 1}),
+          throwsA(isA<VineValidationException>()));
+      expect(validator.validate({'id': 'ok'}), {'id': 'ok'});
+    });
+
+    test('tryValidate accepts a valid value after a rejected one', () {
+      final validator = vine.compile(vine.object({'id': vine.string()}));
+
+      final (firstError, _) = validator.tryValidate({'id': 1});
+      expect(firstError, isA<VineValidationException>());
+
+      final (error, data) = validator.tryValidate({'id': 'ok'});
+      expect(error, isNull);
+      expect(data, {'id': 'ok'});
+    });
+
+    test('keeps the errors of a previous exception', () {
+      final validator = vine.compile(vine.object({'id': vine.string()}));
+
+      final (first, _) = validator.tryValidate({'id': 1});
+      validator.tryValidate({'id': 'ok'});
+
+      expect(first!.message['errors'], hasLength(1));
+    });
+
+    test('reports only the errors of the current call', () {
+      final validator = vine.compile(vine.object({
+        'id': vine.string(),
+        'name': vine.string(),
+      }));
+
+      final (first, _) = validator.tryValidate({'id': 1, 'name': 'John'});
+      final (second, _) = validator.tryValidate({'id': 'ok', 'name': 2});
+
+      List<String?> fields(VineValidationException? e) =>
+          (e!.message['errors'] as List)
+              .map((e) => e['field'] as String?)
+              .toList();
+
+      expect(fields(first), ['id']);
+      expect(fields(second), ['name']);
+    });
   });
 
   group('Validator.schema', () {
