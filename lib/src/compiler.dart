@@ -226,7 +226,7 @@ class SchemaCompiler {
           compiledChildren[i](ctx, currentField);
           resultMap[key] = currentField.value;
 
-          if (!currentField.canBeContinue || ctx.errorReporter.hasError) break;
+          if (ctx.errorReporter.hasError) break;
         }
 
         field.mutate(resultMap);
@@ -290,7 +290,7 @@ class SchemaCompiler {
           compiledChildren[i](ctx, currentField);
           resultMap[key] = currentField.value;
 
-          if (!currentField.canBeContinue || ctx.errorReporter.hasError) break;
+          if (ctx.errorReporter.hasError) break;
         }
 
         field.customKeys.length = parentKeysLength;
@@ -346,7 +346,7 @@ class SchemaCompiler {
         compiledChildren[i](ctx, currentField);
         resultMap[key] = currentField.value;
 
-        if (!currentField.canBeContinue || ctx.errorReporter.hasError) break;
+        if (ctx.errorReporter.hasError) break;
       }
 
       field.customKeys.length = parentKeysLength;
@@ -372,7 +372,7 @@ class SchemaCompiler {
             groupChildren[j](ctx, currentField);
             resultMap[key] = currentField.value;
 
-            if (!currentField.canBeContinue || ctx.errorReporter.hasError) {
+            if (ctx.errorReporter.hasError) {
               break;
             }
           }
@@ -527,7 +527,7 @@ class SchemaCompiler {
 
         compiledChildren[i](ctx, currentField);
 
-        if (!currentField.canBeContinue || ctx.errorReporter.hasError) {
+        if (ctx.errorReporter.hasError) {
           field.customKeys.length = parentKeysLength;
           field.mutate(fieldValue);
           return;
@@ -668,7 +668,7 @@ class SchemaCompiler {
                 currentField.value = v;
                 currentField.canBeContinue = true;
                 compiledChildren[i](ctx, currentField);
-                if (!currentField.canBeContinue || reporter.hasError) {
+                if (reporter.hasError) {
                   field.mutate(fv);
                   return;
                 }
@@ -677,7 +677,7 @@ class SchemaCompiler {
                 currentField.value = v;
                 currentField.canBeContinue = true;
                 compiledChildren[i](ctx, currentField);
-                if (!currentField.canBeContinue || reporter.hasError) {
+                if (reporter.hasError) {
                   field.mutate(fv);
                   return;
                 }
@@ -713,7 +713,7 @@ class SchemaCompiler {
               currentField.value = v;
               currentField.canBeContinue = true;
               compiledChildren[i](ctx, currentField);
-              if (!currentField.canBeContinue || ctx.errorReporter.hasError) {
+              if (ctx.errorReporter.hasError) {
                 field.mutate(fv);
                 return;
               }
@@ -722,7 +722,7 @@ class SchemaCompiler {
               currentField.value = v;
               currentField.canBeContinue = true;
               compiledChildren[i](ctx, currentField);
-              if (!currentField.canBeContinue || ctx.errorReporter.hasError) {
+              if (ctx.errorReporter.hasError) {
                 field.mutate(fv);
                 return;
               }
@@ -787,7 +787,7 @@ class SchemaCompiler {
                   (raw == null && !fv.containsKey(key)) ? _missingValue : raw;
               currentField.canBeContinue = true;
               compiledChildren[i](ctx, currentField);
-              if (!currentField.canBeContinue || reporter.hasError) {
+              if (reporter.hasError) {
                 field.mutate(fv);
                 return;
               }
@@ -853,7 +853,7 @@ class SchemaCompiler {
                 (raw == null && !fv.containsKey(key)) ? _missingValue : raw;
             currentField.canBeContinue = true;
             compiledChildren[i](ctx, currentField);
-            if (!currentField.canBeContinue || ctx.errorReporter.hasError) {
+            if (ctx.errorReporter.hasError) {
               field.mutate(fv);
               return;
             }
@@ -900,7 +900,7 @@ class SchemaCompiler {
           compiledChildren[i](ctx, currentField);
           resultMap[key] = currentField.value;
 
-          if (!currentField.canBeContinue || ctx.errorReporter.hasError) {
+          if (ctx.errorReporter.hasError) {
             break;
           }
         }
@@ -930,7 +930,7 @@ class SchemaCompiler {
         compiledChildren[i](ctx, currentField);
         resultMap[key] = currentField.value;
 
-        if (!currentField.canBeContinue || ctx.errorReporter.hasError) {
+        if (ctx.errorReporter.hasError) {
           break;
         }
       }
@@ -2065,7 +2065,7 @@ class SchemaCompiler {
             }
             currentField.canBeContinue = true;
             fValidators[i]!(ctx, currentField);
-            if (!currentField.canBeContinue || er.hasError) {
+            if (er.hasError) {
               field.customKeys.length = parentKeysLength;
               field.mutate(data);
               return;
