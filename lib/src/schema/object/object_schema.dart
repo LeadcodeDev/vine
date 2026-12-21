@@ -52,6 +52,7 @@ final class VineObjectSchema extends RuleParser implements VineObject {
 
   @override
   VineObject nullable() {
+    super.rules = [VineNullableRule(), ...rules];
     super.isNullable = true;
     return this;
   }

@@ -125,5 +125,49 @@ void main() {
         expect(input, {'name': 'root', 'sub': {}});
       });
     });
+
+    group('$mode: nullable object', () {
+      test('nullable object accepts null and keeps later fields', () {
+        final schema = vine.object({
+          'n': vine.object({'k': vine.string()}).nullable(),
+          'after': vine.string(),
+        });
+
+        expect(
+            run(schema, {'n': null, 'after': 'x'}), {'n': null, 'after': 'x'});
+      });
+
+      test('nullable object still validates a present value', () {
+        final schema = vine.object({
+          'n': vine.object({'k': vine.string()}).nullable(),
+        });
+
+        expect(
+            () => run(schema, {
+                  'n': {'k': 1}
+                }),
+            throwsA(isA<VineValidationException>()));
+      });
+
+      test('nullable object accepts null inside a transformed object', () {
+        final schema = vine.object({
+          'n': vine.object({'k': vine.string()}).nullable(),
+          'after': vine.string(),
+        }).transform((ctx, field) => field.value);
+
+        expect(
+            run(schema, {'n': null, 'after': 'x'}), {'n': null, 'after': 'x'});
+      });
+
+      test('object without nullable still rejects null', () {
+        final schema = vine.object({
+          'n': vine.object({'k': vine.string()}),
+          'after': vine.string(),
+        });
+
+        expect(() => run(schema, {'n': null, 'after': 'x'}),
+            throwsA(isA<VineValidationException>()));
+      });
+    });
   }
 }
