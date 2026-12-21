@@ -45,7 +45,9 @@ final class VineObjectRule implements VineRule {
       }
 
       schema.parse(ctx, currentField);
-      resultMap[key] = currentField.value;
+      if (currentField.value is! MissingValue) {
+        resultMap[key] = currentField.value;
+      }
 
       shouldBreak = ctx.errorReporter.hasError;
     }

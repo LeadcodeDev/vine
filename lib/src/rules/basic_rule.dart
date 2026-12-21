@@ -15,7 +15,6 @@ final class VineOptionalRule implements VineRule {
   void handle(VineValidationContext ctx, VineFieldContext field) {
     if (field.value is MissingValue) {
       field.canBeContinue = false;
-      ctx.data.remove(field.name);
     }
   }
 }

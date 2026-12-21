@@ -79,5 +79,51 @@ void main() {
             {'at': null, 'after': 'x'});
       });
     });
+
+    group('$mode: optional field left out', () {
+      final cases = <String, VineSchema>{
+        'string': vine.string().optional(),
+        'array': vine.array(vine.string()).optional(),
+        'any': vine.any().optional(),
+      };
+
+      for (final MapEntry(key: kind, value: optional) in cases.entries) {
+        test('$kind is absent from the result and keeps later fields', () {
+          final schema = vine.object({
+            'a': vine.number(),
+            's': optional,
+            'after': vine.string(),
+          });
+
+          expect(run(schema, {'a': 1, 'after': 'x'}), {'a': 1, 'after': 'x'});
+        });
+      }
+
+      test('pure optional string still validates the following field', () {
+        final schema = vine.object({
+          's': vine.string().minLength(1).optional(),
+          'after': vine.string(),
+        });
+
+        expect(() => run(schema, {'after': 1}),
+            throwsA(isA<VineValidationException>()));
+      });
+
+      test('nested optional does not remove a root key of the same name', () {
+        final schema = vine.object({
+          'name': vine.string(),
+          'sub': vine.object({
+            'name': vine.string().minLength(2).optional(),
+          }),
+        });
+        final input = <String, dynamic>{
+          'name': 'root',
+          'sub': <String, dynamic>{},
+        };
+
+        expect(run(schema, input), {'name': 'root', 'sub': {}});
+        expect(input, {'name': 'root', 'sub': {}});
+      });
+    });
   }
 }

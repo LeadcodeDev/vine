@@ -224,7 +224,7 @@ class SchemaCompiler {
           }
 
           compiledChildren[i](ctx, currentField);
-          resultMap[key] = currentField.value;
+          _store(resultMap, key, currentField.value);
 
           if (ctx.errorReporter.hasError) break;
         }
@@ -288,7 +288,7 @@ class SchemaCompiler {
           }
 
           compiledChildren[i](ctx, currentField);
-          resultMap[key] = currentField.value;
+          _store(resultMap, key, currentField.value);
 
           if (ctx.errorReporter.hasError) break;
         }
@@ -344,7 +344,7 @@ class SchemaCompiler {
         }
 
         compiledChildren[i](ctx, currentField);
-        resultMap[key] = currentField.value;
+        _store(resultMap, key, currentField.value);
 
         if (ctx.errorReporter.hasError) break;
       }
@@ -370,7 +370,7 @@ class SchemaCompiler {
             currentField.customKeys.addAll(field.customKeys);
 
             groupChildren[j](ctx, currentField);
-            resultMap[key] = currentField.value;
+            _store(resultMap, key, currentField.value);
 
             if (ctx.errorReporter.hasError) {
               break;
@@ -391,6 +391,14 @@ class SchemaCompiler {
   }
 
   static final _missingValue = MissingValue();
+
+  static void _store(Map<String, dynamic> map, String key, dynamic value) {
+    if (value is MissingValue) {
+      map.remove(key);
+    } else {
+      map[key] = value;
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Helper: get rules from a leaf schema
@@ -898,7 +906,7 @@ class SchemaCompiler {
           currentField.canBeContinue = true;
 
           compiledChildren[i](ctx, currentField);
-          resultMap[key] = currentField.value;
+          _store(resultMap, key, currentField.value);
 
           if (ctx.errorReporter.hasError) {
             break;
@@ -928,7 +936,7 @@ class SchemaCompiler {
         currentField.canBeContinue = true;
 
         compiledChildren[i](ctx, currentField);
-        resultMap[key] = currentField.value;
+        _store(resultMap, key, currentField.value);
 
         if (ctx.errorReporter.hasError) {
           break;
@@ -1272,7 +1280,6 @@ class SchemaCompiler {
       VineOptionalRule() => (ctx, field) {
           if (field.value is MissingValue) {
             field.canBeContinue = false;
-            ctx.data.remove(field.name);
           }
         },
       VineRequiredIfExistRule() => (ctx, field) => rule.handle(ctx, field),
