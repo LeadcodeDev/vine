@@ -47,7 +47,7 @@ final class VineObjectRule implements VineRule {
       schema.parse(ctx, currentField);
       resultMap[key] = currentField.value;
 
-      shouldBreak = !currentField.canBeContinue || ctx.errorReporter.hasError;
+      shouldBreak = ctx.errorReporter.hasError;
     }
 
     field.customKeys.length = parentKeysLength;
