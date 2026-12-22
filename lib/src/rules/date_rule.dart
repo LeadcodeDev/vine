@@ -1,6 +1,12 @@
 import 'package:vine/src/contracts/rule.dart';
 import 'package:vine/src/contracts/vine.dart';
 
+DateTime? dateOrNull(Object? value) => switch (value) {
+      DateTime() => value,
+      String() => DateTime.tryParse(value),
+      _ => null,
+    };
+
 final class VineDateRule implements VineRule {
   final String? message;
   const VineDateRule(this.message);
@@ -14,8 +20,7 @@ final class VineDateRule implements VineRule {
       return;
     }
 
-    final date =
-        field.value is DateTime ? field.value : DateTime.tryParse(field.value);
+    final date = dateOrNull(field.value);
     if (date != null) {
       field.mutate(date);
       return;
@@ -92,11 +97,7 @@ final class VineDateBeforeFieldRule implements VineRule {
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
     final currentContext = ctx.getFieldContext(field.customKeys);
-    final DateTime? targetFieldDate = currentContext[targetField] != null
-        ? currentContext[targetField] is DateTime
-            ? currentContext[targetField]
-            : DateTime.tryParse(currentContext[targetField])
-        : null;
+    final targetFieldDate = dateOrNull(currentContext[targetField]);
 
     if (field.value case DateTime value
         when targetFieldDate != null && !value.isBefore(targetFieldDate)) {
@@ -119,11 +120,7 @@ final class VineDateAfterFieldRule implements VineRule {
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
     final currentContext = ctx.getFieldContext(field.customKeys);
-    final DateTime? targetFieldDate = currentContext[targetField] != null
-        ? currentContext[targetField] is DateTime
-            ? currentContext[targetField]
-            : DateTime.tryParse(currentContext[targetField])
-        : null;
+    final targetFieldDate = dateOrNull(currentContext[targetField]);
 
     if (field.value case DateTime value
         when targetFieldDate != null && !value.isAfter(targetFieldDate)) {
@@ -147,17 +144,9 @@ final class VineDateBetweenFieldRule implements VineRule {
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
     final currentContext = ctx.getFieldContext(field.customKeys);
-    final DateTime? startFieldDate = currentContext[startField] != null
-        ? currentContext[startField] is DateTime
-            ? currentContext[startField]
-            : DateTime.tryParse(currentContext[startField])
-        : null;
+    final startFieldDate = dateOrNull(currentContext[startField]);
 
-    final DateTime? endFieldDate = currentContext[endField] != null
-        ? currentContext[endField] is DateTime
-            ? currentContext[endField]
-            : DateTime.tryParse(currentContext[endField])
-        : null;
+    final endFieldDate = dateOrNull(currentContext[endField]);
 
     if (startFieldDate == null) {
       final error = ctx.errorReporter
