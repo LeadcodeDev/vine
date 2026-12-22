@@ -1623,13 +1623,18 @@ class SchemaCompiler {
     final msg = customMsg ?? mappedErrors['number']!;
     return (VineValidationContext ctx, VineFieldContext field) {
       final value = field.value;
-      if (value is num) return;
+      if (value is num) {
+        if (!value.isFinite) {
+          ctx.errorReporter.reportField('number', field, msg);
+        }
+        return;
+      }
       if (value is! String) {
         ctx.errorReporter.reportField('number', field, msg);
         return;
       }
       final parsed = num.tryParse(value);
-      if (parsed == null) {
+      if (parsed == null || !parsed.isFinite) {
         ctx.errorReporter.reportField('number', field, msg);
         return;
       }

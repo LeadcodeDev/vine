@@ -14,14 +14,17 @@ final class VineNumberRule implements VineRule {
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
     final value = field.value;
-    if (value is num) return;
+    if (value is num) {
+      if (!value.isFinite) handleNumberConversionError(ctx, field, message);
+      return;
+    }
     if (value is! String) {
       handleNumberConversionError(ctx, field, message);
       return;
     }
 
     final parsed = num.tryParse(value);
-    if (parsed == null) {
+    if (parsed == null || !parsed.isFinite) {
       handleNumberConversionError(ctx, field, message);
       return;
     }
