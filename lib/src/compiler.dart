@@ -1720,9 +1720,7 @@ class SchemaCompiler {
         ctx.errorReporter.reportField('date.required', field, requiredMsg);
         return;
       }
-      final date = field.value is DateTime
-          ? field.value
-          : DateTime.tryParse(field.value);
+      final date = dateOrNull(field.value);
       if (date != null) {
         field.mutate(date);
         return;

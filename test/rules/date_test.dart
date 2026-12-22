@@ -611,4 +611,81 @@ void main() {
       expect(() => validator.validate(payload), returnsNormally);
     });
   });
+
+  group('Date on a value that is not a string', () {
+    final values = <String, dynamic>{
+      'an integer': 123,
+      'a double': 4.5,
+      'a boolean': true,
+      'a list': ['2024-01-01'],
+      'a map': {'year': 2024},
+    };
+
+    for (final MapEntry(key: label, :value) in values.entries) {
+      test('compiled validator reports a date error for $label', () {
+        final validator = vine.compile(vine.object({'d': vine.date()}));
+
+        final (error, _) = validator.tryValidate({'d': value});
+
+        expect([for (final item in error!.message['errors']) item['rule']],
+            ['date']);
+      });
+
+      test('vine.validate reports a date error for $label', () {
+        final schema = vine.object({'d': vine.date()});
+
+        expect(() => vine.validate({'d': value}, schema),
+            throwsA(isA<VineValidationException>()));
+      });
+    }
+
+    test('compiled validator reports a date error for a top-level null', () {
+      final validator = vine.compile(vine.date());
+
+      final (error, _) = validator.tryValidate(null);
+
+      expect([for (final item in error!.message['errors']) item['rule']],
+          ['date']);
+    });
+
+    test('vine.validate reports a date error for null', () {
+      final schema = vine.object({'d': vine.date()});
+
+      expect(() => vine.validate({'d': null}, schema),
+          throwsA(isA<VineValidationException>()));
+    });
+
+    test('afterField does not throw when the other field is a number', () {
+      final validator = vine.compile(vine.object({
+        'start': vine.date().afterField('end'),
+        'end': vine.any(),
+      }));
+
+      expect(() => validator.tryValidate({'start': '2024-06-01', 'end': 5}),
+          returnsNormally);
+    });
+
+    test('beforeField does not throw when the other field is a number', () {
+      final validator = vine.compile(vine.object({
+        'start': vine.date().beforeField('end'),
+        'end': vine.any(),
+      }));
+
+      expect(() => validator.tryValidate({'start': '2024-06-01', 'end': 5}),
+          returnsNormally);
+    });
+
+    test('betweenFields reports an error when a bound is a number', () {
+      final validator = vine.compile(vine.object({
+        'day': vine.date().betweenFields('start', 'end'),
+        'start': vine.any(),
+        'end': vine.any(),
+      }));
+
+      final (error, _) = validator
+          .tryValidate({'day': '2024-06-01', 'start': 5, 'end': '2024-12-31'});
+
+      expect(error, isA<VineValidationException>());
+    });
+  });
 }
