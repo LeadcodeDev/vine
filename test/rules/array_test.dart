@@ -666,4 +666,100 @@ void main() {
       expect(() => validator.validate({'arr': []}), returnsNormally);
     });
   });
+
+  group('VineArray element errors', () {
+    List<List<String>> errorPaths(Validator validator, dynamic data) {
+      final (error, _) = validator.tryValidate(data);
+      return [
+        for (final item in error!.message['errors'])
+          (item['field'] as String).split('.')
+      ];
+    }
+
+    test('reports each invalid element with its own index', () {
+      final validator = vine.compile(vine.array(vine.string()));
+
+      final paths = errorPaths(validator, ['a', 1, 'b', 2]);
+
+      expect(paths.map((path) => path.first), ['1', '3']);
+    });
+
+    test('reports each invalid number with its own index', () {
+      final validator = vine.compile(vine.array(vine.number()));
+
+      final paths = errorPaths(validator, [1, 'x', '2', 'y']);
+
+      expect(paths.map((path) => path.first), ['1', '3']);
+    });
+
+    test('returns each number at its own position', () {
+      final validator = vine.compile(vine.array(vine.number()));
+
+      expect(validator.validate([1, '2', 3.5]), [1, 2, 3.5]);
+    });
+
+    test('reports the index of the current call on a reused validator', () {
+      final validator = vine.compile(vine.array(vine.string()));
+
+      errorPaths(validator, ['a', 'b', 'c', 3]);
+      final paths = errorPaths(validator, [0]);
+
+      expect(paths.map((path) => path.first), ['0']);
+    });
+
+    test('reports an invalid element after an empty list was validated', () {
+      final validator = vine.compile(vine.array(vine.string()));
+
+      expect(validator.validate([]), []);
+      final paths = errorPaths(validator, ['a', 1]);
+
+      expect(paths.map((path) => path.first), ['1']);
+    });
+
+    test('reports both indexes of an invalid element of a nested list', () {
+      final validator = vine.compile(vine.array(vine.array(vine.string())));
+
+      final paths = errorPaths(validator, [
+        ['a'],
+        ['b', 'c'],
+        ['d', 2]
+      ]);
+
+      expect(paths.map((path) => path.take(2)), [
+        ['2', '1']
+      ]);
+    });
+
+    test('reports each invalid union element with its own index', () {
+      final validator =
+          vine.compile(vine.array(vine.union([vine.string(), vine.number()])));
+
+      final paths = errorPaths(validator, ['a', true, 1, false]);
+
+      expect(paths.map((path) => path.first), ['1', '3']);
+      expect(paths.map((path) => path.length).toSet(), hasLength(1));
+    });
+
+    test('reports union elements the same way on every call', () {
+      final validator =
+          vine.compile(vine.array(vine.union([vine.string(), vine.number()])));
+
+      final first = errorPaths(validator, ['a', true, 1, false]);
+      final second = errorPaths(validator, ['a', true, 1, false]);
+
+      expect(second, first);
+    });
+
+    test('reports each invalid element of a list held by an object', () {
+      final validator =
+          vine.compile(vine.object({'tags': vine.array(vine.string())}));
+
+      final paths = errorPaths(validator, {
+        'tags': ['a', 1, 'b', 2]
+      });
+
+      expect(paths.map((path) => path.first), ['1', '3']);
+      expect(paths.map((path) => path.last), ['tags', 'tags']);
+    });
+  });
 }

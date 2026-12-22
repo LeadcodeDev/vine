@@ -983,17 +983,32 @@ class SchemaCompiler {
 
       if (field.value case List values) {
         final result = List<dynamic>.filled(values.length, null);
-        currentField.customKeys.clear();
-        currentField.customKeys.addAll(field.customKeys);
-        final baseLength = currentField.customKeys.length;
+        final parentKeys = field.customKeys;
+        final baseLength = parentKeys.length;
+        final elementKeys = currentField.customKeys;
+        if (elementKeys.length == baseLength + 1) {
+          for (int k = 0; k < baseLength; k++) {
+            elementKeys[k] = parentKeys[k];
+          }
+        } else {
+          elementKeys.clear();
+          elementKeys.addAll(parentKeys);
+        }
 
         for (int i = 0; i < values.length; i++) {
           currentField.name = field.name;
           currentField.value = values[i];
           currentField.canBeContinue = true;
           currentField.isUnion = false;
-          currentField.customKeys.length = baseLength;
-          currentField.customKeys.add(_indexToString(i));
+          final keys = currentField.customKeys;
+          final keysLength = keys.length;
+          if (keysLength > baseLength) {
+            if (keysLength != baseLength + 1) keys.length = baseLength + 1;
+            keys[baseLength] = _indexToString(i);
+          } else {
+            keys.length = baseLength;
+            keys.add(_indexToString(i));
+          }
 
           compiledElement(ctx, currentField);
           result[i] = currentField.value;
@@ -1025,16 +1040,31 @@ class SchemaCompiler {
       }
 
       if (field.value case List values) {
-        currentField.customKeys.clear();
-        currentField.customKeys.addAll(field.customKeys);
-        final baseLength = currentField.customKeys.length;
+        final parentKeys = field.customKeys;
+        final baseLength = parentKeys.length;
+        final elementKeys = currentField.customKeys;
+        if (elementKeys.length == baseLength + 1) {
+          for (int k = 0; k < baseLength; k++) {
+            elementKeys[k] = parentKeys[k];
+          }
+        } else {
+          elementKeys.clear();
+          elementKeys.addAll(parentKeys);
+        }
 
         for (int i = 0; i < values.length; i++) {
           currentField.name = field.name;
           currentField.value = values[i];
           currentField.canBeContinue = true;
-          currentField.customKeys.length = baseLength;
-          currentField.customKeys.add(_indexToString(i));
+          final keys = currentField.customKeys;
+          final keysLength = keys.length;
+          if (keysLength > baseLength) {
+            if (keysLength != baseLength + 1) keys.length = baseLength + 1;
+            keys[baseLength] = _indexToString(i);
+          } else {
+            keys.length = baseLength;
+            keys.add(_indexToString(i));
+          }
 
           compiledElement(ctx, currentField);
         }
