@@ -1120,12 +1120,22 @@ class SchemaCompiler {
     };
   }
 
+  @pragma('vm:prefer-inline')
   static void _setElementPath(
       VineField element, VineFieldContext array, int index) {
+    final parentKeys = array.customKeys;
+    final baseLength = parentKeys.length;
     final keys = element.customKeys;
-    keys.clear();
-    keys.addAll(array.customKeys);
-    keys.add(_indexToString(index));
+    if (keys.length == baseLength + 1) {
+      for (int k = 0; k < baseLength; k++) {
+        keys[k] = parentKeys[k];
+      }
+      keys[baseLength] = _indexToString(index);
+    } else {
+      keys.clear();
+      keys.addAll(parentKeys);
+      keys.add(_indexToString(index));
+    }
     element.name = array.name;
   }
 
