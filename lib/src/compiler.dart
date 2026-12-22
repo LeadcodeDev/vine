@@ -2025,7 +2025,7 @@ class SchemaCompiler {
     final SimpleErrorReporter? rp = reporter;
 
     return (VineValidationContext ctx, VineFieldContext field) {
-      final er = rp ?? ctx.errorReporter as SimpleErrorReporter;
+      final VineErrorReporter er = rp ?? ctx.errorReporter;
       final data = field.value;
       if (data is! Map) {
         er.reportField('object', field, rootObjectMsg);
