@@ -647,4 +647,158 @@ void main() {
           throwsA(isA<VineValidationException>()));
     });
   });
+
+  group('VineObject child errors', () {
+    List<List<String>> errorPaths(Validator validator, dynamic data) {
+      final (error, _) = validator.tryValidate(data);
+      return [
+        for (final item in error!.message['errors'])
+          (item['field'] as String).split('.')
+      ];
+    }
+
+    test('reports a field declared after a list the same way on every call',
+        () {
+      final validator = vine.compile(vine.object({
+        'tags': vine.array(vine.string()),
+        'name': vine.string(),
+      }));
+      final data = {
+        'tags': ['a'],
+        'name': 1
+      };
+
+      final first = errorPaths(validator, data);
+      final second = errorPaths(validator, data);
+
+      expect(first.map((path) => path.last), ['name']);
+      expect(second, first);
+    });
+
+    test('reports a nested field under its parent on every call', () {
+      final validator = vine.compile(vine.object({
+        'age': vine.number(),
+        'address': vine.object({
+          'zip': vine.number(),
+          'tags': vine.array(vine.string()),
+          'city': vine.string(),
+        }),
+      }));
+      final data = {
+        'age': 1,
+        'address': {
+          'zip': 1,
+          'tags': ['a'],
+          'city': 2
+        }
+      };
+
+      final first = errorPaths(validator, data);
+      final second = errorPaths(validator, data);
+
+      expect(first.map((path) => path.first), ['address']);
+      expect(first.map((path) => path.last), ['city']);
+      expect(second, first);
+    });
+
+    test('reports the field of the current call after a nullable object', () {
+      final validator = vine.compile(vine.object({
+        'user': vine.object({
+          'name': vine.string(),
+          'age': vine.number(),
+        }).nullable(),
+        'id': vine.string().minLength(2),
+      }));
+
+      final withoutUser = errorPaths(validator, {'user': null, 'id': 'x'});
+      final withUser = errorPaths(validator, {
+        'user': {'name': 1, 'age': 2},
+        'id': 'xx'
+      });
+      final withoutUserAgain = errorPaths(validator, {'user': null, 'id': 'x'});
+
+      expect(withoutUser.map((path) => path.last), ['id']);
+      expect(withUser.map((path) => path.last), ['name']);
+      expect(withoutUserAgain, withoutUser);
+    });
+
+    test('reports a field of a list element under the index of that element',
+        () {
+      final validator = vine.compile(vine.array(vine.object({
+        'name': vine.string(),
+        'tags': vine.array(vine.string()),
+      })));
+
+      final paths = errorPaths(validator, [
+        {'name': 'a', 'tags': []},
+        {'name': 2, 'tags': []},
+      ]);
+
+      expect(paths.map((path) => path.first), ['1']);
+      expect(paths.map((path) => path.last), ['name']);
+    });
+
+    test(
+        'reports a field declared after a union under the index of its element',
+        () {
+      final validator = vine.compile(vine.array(vine.object({
+        'id': vine.union([vine.string(), vine.number()]),
+        'name': vine.string(),
+      })));
+
+      final paths = errorPaths(validator, [
+        {'id': 1, 'name': 'a'},
+        {'id': 2, 'name': 3},
+      ]);
+
+      expect(paths.map((path) => path.first), ['1']);
+      expect(paths.map((path) => path.last), ['name']);
+    });
+
+    test('reports a deep field under all its parents', () {
+      final validator = vine.compile(vine.object({
+        'user': vine.object({
+          'name': vine.string(),
+          'address': vine.object({'city': vine.string()}),
+        }),
+      }));
+
+      final paths = errorPaths(validator, {
+        'user': {
+          'name': 'a',
+          'address': {'city': 1}
+        }
+      });
+
+      expect(paths, [
+        ['user', 'address', 'city']
+      ]);
+    });
+
+    test('reports a shallow field after a deeper one was reported', () {
+      final validator = vine.compile(vine.object({
+        'user': vine.object({
+          'name': vine.string(),
+          'address': vine.object({'city': vine.string()}),
+        }),
+      }));
+
+      errorPaths(validator, {
+        'user': {
+          'name': 'a',
+          'address': {'city': 1}
+        }
+      });
+      final paths = errorPaths(validator, {
+        'user': {
+          'name': 1,
+          'address': {'city': 'b'}
+        }
+      });
+
+      expect(paths, [
+        ['user', 'name']
+      ]);
+    });
+  });
 }

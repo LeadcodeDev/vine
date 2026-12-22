@@ -205,7 +205,6 @@ class SchemaCompiler {
 
         final resultMap = Map<String, dynamic>.of(templateMap);
         final parentKeys = field.customKeys;
-        final parentKeysEmpty = parentKeys.isEmpty;
 
         for (int i = 0; i < length; i++) {
           final key = keys[i];
@@ -216,12 +215,7 @@ class SchemaCompiler {
               : raw;
           currentField.canBeContinue = true;
 
-          if (!parentKeysEmpty) {
-            currentField.customKeys.clear();
-            currentField.customKeys.addAll(parentKeys);
-          } else {
-            currentField.customKeys.clear();
-          }
+          _copyKeys(currentField.customKeys, parentKeys);
 
           compiledChildren[i](ctx, currentField);
           _store(resultMap, key, currentField.value);
@@ -276,8 +270,7 @@ class SchemaCompiler {
               ? _missingValue
               : raw;
           currentField.canBeContinue = true;
-          currentField.customKeys.clear();
-          currentField.customKeys.addAll(field.customKeys);
+          _copyKeys(currentField.customKeys, field.customKeys);
 
           final childType = childTypes[i];
           if (childType == 1) {
@@ -293,7 +286,7 @@ class SchemaCompiler {
           if (ctx.errorReporter.hasError) break;
         }
 
-        field.customKeys.length = parentKeysLength;
+        _resizeKeys(field.customKeys, parentKeysLength);
         field.mutate(resultMap);
       };
     }
@@ -327,8 +320,7 @@ class SchemaCompiler {
             (raw == null && !fieldValue.containsKey(key)) ? _missingValue : raw;
         currentField.canBeContinue = true;
         currentField.isUnion = false;
-        currentField.customKeys.clear();
-        currentField.customKeys.addAll(field.customKeys);
+        _copyKeys(currentField.customKeys, field.customKeys);
 
         final childType = childTypes[i];
         if (childType == 1) {
@@ -349,7 +341,7 @@ class SchemaCompiler {
         if (ctx.errorReporter.hasError) break;
       }
 
-      field.customKeys.length = parentKeysLength;
+      _resizeKeys(field.customKeys, parentKeysLength);
 
       // Run compiled group rules
       for (int g = 0; g < compiledGroups.length; g++) {
@@ -366,8 +358,7 @@ class SchemaCompiler {
                 : raw;
             currentField.canBeContinue = true;
             currentField.isUnion = false;
-            currentField.customKeys.clear();
-            currentField.customKeys.addAll(field.customKeys);
+            _copyKeys(currentField.customKeys, field.customKeys);
 
             groupChildren[j](ctx, currentField);
             _store(resultMap, key, currentField.value);
@@ -398,6 +389,24 @@ class SchemaCompiler {
     } else {
       map[key] = value;
     }
+  }
+
+  @pragma('vm:prefer-inline')
+  static void _copyKeys(List<String> target, List<String> source) {
+    final length = source.length;
+    if (target.length != length) {
+      target.clear();
+      target.addAll(source);
+      return;
+    }
+    for (int i = 0; i < length; i++) {
+      target[i] = source[i];
+    }
+  }
+
+  @pragma('vm:prefer-inline')
+  static void _resizeKeys(List<String> keys, int length) {
+    if (keys.length != length) keys.length = length;
   }
 
   // ---------------------------------------------------------------------------
@@ -2017,13 +2026,13 @@ class SchemaCompiler {
           final raw = mapStack[depth][key];
           if (raw is! Map) {
             currentField.name = key;
-            currentField.customKeys.length = parentKeysLength;
+            _resizeKeys(currentField.customKeys, parentKeysLength);
             final prefix = fPrefixes[i];
             for (int p = 0; p < prefix.length; p++) {
               currentField.customKeys.add(prefix[p]);
             }
             er.reportField('object', currentField, fObjectMsgs[i]!);
-            field.customKeys.length = parentKeysLength;
+            _resizeKeys(field.customKeys, parentKeysLength);
             field.mutate(data);
             return;
           }
@@ -2039,13 +2048,13 @@ class SchemaCompiler {
             if (v is! String) {
               currentField.name = key;
               currentField.value = v;
-              currentField.customKeys.length = parentKeysLength;
+              _resizeKeys(currentField.customKeys, parentKeysLength);
               final prefix = fPrefixes[i];
               for (int p = 0; p < prefix.length; p++) {
                 currentField.customKeys.add(prefix[p]);
               }
               er.reportField('string', currentField, fInlineMsgs[i]!);
-              field.customKeys.length = parentKeysLength;
+              _resizeKeys(field.customKeys, parentKeysLength);
               field.mutate(data);
               return;
             }
@@ -2057,13 +2066,13 @@ class SchemaCompiler {
             if (raw is! String) {
               currentField.name = key;
               currentField.value = raw;
-              currentField.customKeys.length = parentKeysLength;
+              _resizeKeys(currentField.customKeys, parentKeysLength);
               final prefix = fPrefixes[i];
               for (int p = 0; p < prefix.length; p++) {
                 currentField.customKeys.add(prefix[p]);
               }
               er.reportField('string', currentField, fInlineMsgs[i]!);
-              field.customKeys.length = parentKeysLength;
+              _resizeKeys(field.customKeys, parentKeysLength);
               field.mutate(data);
               return;
             }
@@ -2076,13 +2085,13 @@ class SchemaCompiler {
               currentField.name = key;
               currentField.value =
                   (raw == null && !map.containsKey(key)) ? _missingValue : raw;
-              currentField.customKeys.length = parentKeysLength;
+              _resizeKeys(currentField.customKeys, parentKeysLength);
               final prefix = fPrefixes[i];
               for (int p = 0; p < prefix.length; p++) {
                 currentField.customKeys.add(prefix[p]);
               }
               er.reportField('string', currentField, fInlineMsgs[i]!);
-              field.customKeys.length = parentKeysLength;
+              _resizeKeys(field.customKeys, parentKeysLength);
               field.mutate(data);
               return;
             }
@@ -2095,7 +2104,7 @@ class SchemaCompiler {
             } else {
               currentField.value = map[key] ?? _missingValue;
             }
-            currentField.customKeys.length = parentKeysLength;
+            _resizeKeys(currentField.customKeys, parentKeysLength);
             final prefix = fPrefixes[i];
             for (int p = 0; p < prefix.length; p++) {
               currentField.customKeys.add(prefix[p]);
@@ -2103,14 +2112,14 @@ class SchemaCompiler {
             currentField.canBeContinue = true;
             fValidators[i]!(ctx, currentField);
             if (er.hasError) {
-              field.customKeys.length = parentKeysLength;
+              _resizeKeys(field.customKeys, parentKeysLength);
               field.mutate(data);
               return;
             }
         }
       }
 
-      field.customKeys.length = parentKeysLength;
+      _resizeKeys(field.customKeys, parentKeysLength);
       field.mutate(data);
     };
   }
