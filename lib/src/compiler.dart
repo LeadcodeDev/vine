@@ -58,7 +58,7 @@ class SchemaCompiler {
   // Object compilation
   // ---------------------------------------------------------------------------
   static CompiledValidatorFn _compileObject(VineObjectSchema schema,
-      [SimpleErrorReporter? reporter]) {
+      [SimpleErrorReporter? reporter, _ObjectShape? shape]) {
     final properties = schema.properties;
     final int length = properties.length;
     final keys = properties.keys.toList(growable: false);
@@ -184,7 +184,8 @@ class SchemaCompiler {
             final inlineMsgs = List<String?>.generate(
                 length, (i) => _getInlineMsg(schemas[i]),
                 growable: false);
-            final flatPure = _compileMonomorphicFlatPure(
+            shape?.ignoresPathWhenValueIsMap = true;
+            return _compileMonomorphicFlatPure(
                 keys,
                 compiledChildren,
                 length,
@@ -193,8 +194,6 @@ class SchemaCompiler {
                 inlineKinds,
                 inlineMsgs,
                 reporter);
-            _ignoresPathWhenValueIsMap[flatPure] = true;
-            return flatPure;
           }
 
           return _compileMonomorphicFlat(keys, compiledChildren, length,
@@ -388,7 +387,6 @@ class SchemaCompiler {
   }
 
   static final _missingValue = MissingValue();
-  static final _ignoresPathWhenValueIsMap = Expando<bool>();
 
   static void _store(Map<String, dynamic> map, String key, dynamic value) {
     if (value is MissingValue) {
@@ -964,7 +962,11 @@ class SchemaCompiler {
   static CompiledValidatorFn _compileArray(VineArraySchema schema,
       [SimpleErrorReporter? reporter]) {
     final arrayRule = schema.rules.whereType<VineArrayRule>().first;
-    final compiledElement = _compileSchema(arrayRule.schema, reporter);
+    final elementSchema = arrayRule.schema;
+    final elementShape = _ObjectShape();
+    final compiledElement = elementSchema is VineObjectSchema
+        ? _compileObject(elementSchema, reporter, elementShape)
+        : _compileSchema(elementSchema, reporter);
 
     // Compile additional rules (minLength, maxLength, unique, etc.)
     final additionalRules = schema.rules
@@ -980,7 +982,7 @@ class SchemaCompiler {
         return _compileArrayOfPlainStrings(
             compiledElement, additionalRules, arrayErrorMsg);
       }
-      if (_ignoresPathWhenValueIsMap[compiledElement] == true) {
+      if (elementShape.ignoresPathWhenValueIsMap) {
         return _compileArrayOfFlatPureObjects(
             compiledElement, additionalRules, arrayErrorMsg);
       }
@@ -2236,6 +2238,10 @@ class SchemaCompiler {
       List.generate(_maxCachedIndex, (i) => i.toString());
   static String _indexToString(int i) =>
       i < _maxCachedIndex ? _indexStrings[i] : i.toString();
+}
+
+class _ObjectShape {
+  bool ignoresPathWhenValueIsMap = false;
 }
 
 class _CompiledGroupRule {
