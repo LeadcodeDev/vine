@@ -104,6 +104,32 @@ void main() {
     });
   });
 
+  group('Validator with a reporter that is not a SimpleErrorReporter', () {
+    Validator nestedValidator() {
+      vine.errorReporter = (errors) => _DelegatingReporter();
+      addTearDown(() => vine.errorReporter = SimpleErrorReporter.new);
+      return vine.compile(vine.object({
+        'user': vine.object({'name': vine.string()}),
+      }));
+    }
+
+    test('accepts a valid nested object', () {
+      final data = {
+        'user': {'name': 'a'}
+      };
+
+      expect(nestedValidator().validate(data), data);
+    });
+
+    test('rejects an invalid nested object', () {
+      final (error, _) = nestedValidator().tryValidate({
+        'user': {'name': 1}
+      });
+
+      expect(error, isA<VineValidationException>());
+    });
+  });
+
   group('Validator.validate multiple times', () {
     test('reporter is cleared between calls', () {
       final validator = vine.compile(vine.object({
@@ -282,6 +308,49 @@ void main() {
       expect(() => validator.validate(42), returnsNormally);
     });
   });
+}
+
+class _DelegatingReporter implements VineErrorReporter {
+  final _delegate = SimpleErrorReporter({});
+
+  @override
+  List<Map<String, Object>> get errors => _delegate.errors;
+
+  @override
+  bool get hasError => _delegate.hasError;
+
+  @override
+  set hasError(bool value) => _delegate.hasError = value;
+
+  @override
+  int get errorCount => _delegate.errorCount;
+
+  @override
+  bool hasErrorForField(String fieldName) =>
+      _delegate.hasErrorForField(fieldName);
+
+  @override
+  String format(String rule, VineFieldContext field, String? message,
+          Map<String, dynamic> options) =>
+      _delegate.format(rule, field, message, options);
+
+  @override
+  void report(String rule, List<String> keys, String message) =>
+      _delegate.report(rule, keys, message);
+
+  @override
+  void reportField(String rule, VineFieldContext field, String message) =>
+      _delegate.reportField(rule, field, message);
+
+  @override
+  Exception createError(Map<String, dynamic> message) =>
+      _delegate.createError(message);
+
+  @override
+  void clear() => _delegate.clear();
+
+  @override
+  void rollbackTo(int errorCount) => _delegate.rollbackTo(errorCount);
 }
 
 class _FormatExceptionReporter extends SimpleErrorReporter {
