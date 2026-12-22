@@ -103,6 +103,7 @@ class SimpleErrorReporter implements VineErrorReporter {
   }
 
   @override
+  @pragma('vm:prefer-inline')
   void clear() {
     if (hasError) {
       errors.clear();
