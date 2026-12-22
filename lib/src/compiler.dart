@@ -1775,10 +1775,10 @@ class SchemaCompiler {
     final msg = mappedErrors['enum']!;
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value == null) return;
-      final values = source.where((element) => element.value == field.value);
-      if (values.firstOrNull == null) {
-        ctx.errorReporter.reportField('enum', field, msg);
+      for (final element in source) {
+        if (element.value == field.value) return;
       }
+      ctx.errorReporter.reportField('enum', field, msg);
     };
   }
 

@@ -12,6 +12,15 @@ enum MyEnum implements VineEnumerable<String> {
   const MyEnum(this.value);
 }
 
+enum MyIntEnum implements VineEnumerable<int> {
+  one(1),
+  two(2);
+
+  @override
+  final int value;
+  const MyIntEnum(this.value);
+}
+
 void main() {
   group('VineEnum', () {
     test('is support enum validation on top level', () {
@@ -129,6 +138,37 @@ void main() {
 
       expect(() => validator.validate({'value': MyEnum.value3.value}),
           returnsNormally);
+    });
+
+    test('is valid when value is a middle enum value', () {
+      final validator =
+          vine.compile(vine.object({'value': vine.enumerate(MyEnum.values)}));
+
+      expect(() => validator.validate({'value': MyEnum.value2.value}),
+          returnsNormally);
+    });
+
+    test('is invalid when value has another type', () {
+      final validator =
+          vine.compile(vine.object({'value': vine.enumerate(MyEnum.values)}));
+
+      expect(() => validator.validate({'value': 42}),
+          throwsA(isA<VineValidationException>()));
+    });
+
+    test('is valid when value matches an int enum', () {
+      final validator = vine
+          .compile(vine.object({'value': vine.enumerate(MyIntEnum.values)}));
+
+      expect(validator.validate({'value': 2}), {'value': 2});
+    });
+
+    test('is invalid when value is the text of an int enum value', () {
+      final validator = vine
+          .compile(vine.object({'value': vine.enumerate(MyIntEnum.values)}));
+
+      expect(() => validator.validate({'value': '2'}),
+          throwsA(isA<VineValidationException>()));
     });
   });
 
