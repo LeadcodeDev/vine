@@ -957,7 +957,7 @@ void main() {
 
     VineSchema people() => vine.array(vine.object({'n': vine.string()}));
 
-    test('returns the list as given', () {
+    test('returns the list unchanged', () {
       final validator = vine.compile(people());
       final data = [
         {'n': 'a'},
@@ -1060,6 +1060,17 @@ void main() {
         ['2.'],
         ['0.']
       ]);
+    });
+
+    test('reports a field of an element by its key alone', () {
+      final validator = vine.compile(people());
+
+      final errors = errorsOf(validator, [
+        7,
+        {'n': 1}
+      ]);
+
+      expect(errors.map((item) => item['field']), ['0.', 'n']);
     });
 
     test('applies the rule of a field', () {
