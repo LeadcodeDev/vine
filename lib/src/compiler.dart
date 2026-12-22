@@ -135,7 +135,11 @@ class SchemaCompiler {
         // Check if any child rule needs field context (sameAs, notSameAs, confirmed, etc.)
         bool needsCustomKeys = false;
         for (final s in schemas) {
-          final rules = _getRulesFromLeafSchema(s);
+          final rules = _builtInLeafRules(s);
+          if (rules == null) {
+            needsCustomKeys = true;
+            break;
+          }
           for (final r in rules) {
             if (r is VineSameAsRule ||
                 r is VineNotSameAsRule ||
@@ -431,7 +435,7 @@ class SchemaCompiler {
   // ---------------------------------------------------------------------------
   // Helper: get rules from a leaf schema
   // ---------------------------------------------------------------------------
-  static List<VineRule> _getRulesFromLeafSchema(VineSchema s) {
+  static List<VineRule>? _builtInLeafRules(VineSchema s) {
     return switch (s) {
       VineStringSchema() => s.rules,
       VineNumberSchema() => s.rules,
@@ -439,8 +443,12 @@ class SchemaCompiler {
       VineDateSchema() => s.rules,
       VineEnumSchema() => s.rules,
       VineAnySchema() => s.rules,
-      _ => const <VineRule>[],
+      _ => null,
     };
+  }
+
+  static List<VineRule> _getRulesFromLeafSchema(VineSchema s) {
+    return _builtInLeafRules(s) ?? const <VineRule>[];
   }
 
   // ---------------------------------------------------------------------------
@@ -488,7 +496,7 @@ class SchemaCompiler {
       VineArraySchema() => false,
       VineUnionSchema() => false,
       VineGroupSchema() => false,
-      _ => _getRulesFromLeafSchema(schema).every(_isNonMutatingRule),
+      _ => _builtInLeafRules(schema)?.every(_isNonMutatingRule) ?? false,
     };
   }
 
