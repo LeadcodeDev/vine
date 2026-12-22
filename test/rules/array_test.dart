@@ -844,7 +844,7 @@ void main() {
     List<String> fieldsOf(Validator validator, dynamic data) =>
         [for (final item in errorsOf(validator, data)) item['field'] as String];
 
-    test('returns the list as given', () {
+    test('returns the list unchanged', () {
       final validator = vine.compile(vine.array(vine.string()));
       final data = ['a', 'b'];
 
