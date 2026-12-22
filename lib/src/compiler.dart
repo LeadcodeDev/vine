@@ -1293,15 +1293,155 @@ class SchemaCompiler {
   // ---------------------------------------------------------------------------
   static CompiledValidatorFn _compileRules(List<VineRule> rules) {
     if (rules.isEmpty) return _noop;
+    if (rules.length == 1) return _compileRule(rules[0]);
 
-    final compiled = rules.map(_compileRule).toList(growable: false);
-    final int length = compiled.length;
+    final steps = <CompiledValidatorFn>[];
+    final typeIndex = rules
+        .indexWhere((r) => r is! VineOptionalRule && r is! VineNullableRule);
+    final chainStart = typeIndex + 1;
+    int next = 0;
+    if (typeIndex != -1) {
+      final guards = rules.sublist(0, typeIndex);
+      switch (rules[typeIndex]) {
+        case VineStringRule(:final message):
+          final stringSteps = _leading(rules, chainStart, _stringStep);
+          next = chainStart + stringSteps.length;
+          steps.add(stringSteps.isEmpty && guards.isEmpty
+              ? _compileStringTypeCheck(message)
+              : _compileStringChain(
+                  stringSteps,
+                  _ChainType('string', message ?? mappedErrors['string']!,
+                      guards, rules.sublist(chainStart, next))));
+        case VineNumberRule(:final message):
+          final constraints = _leading(rules, chainStart, _numberConstraint);
+          next = chainStart + constraints.length;
+          steps.add(constraints.isEmpty && guards.isEmpty
+              ? _compileNumberTypeCheck(message)
+              : _compileNumberChain(
+                  constraints,
+                  _ChainType('number', message ?? mappedErrors['number']!,
+                      guards, rules.sublist(chainStart, next))));
+        default:
+      }
+    }
 
-    if (length == 1) return compiled[0];
+    for (int i = next; i < rules.length; i++) {
+      steps.add(_compileRule(rules[i]));
+    }
+
+    return _compileSteps(steps);
+  }
+
+  static List<T> _leading<T>(
+      List<VineRule> rules, int start, T? Function(VineRule rule) convert) {
+    final converted = <T>[];
+    for (int i = start; i < rules.length; i++) {
+      final item = convert(rules[i]);
+      if (item == null) break;
+      converted.add(item);
+    }
+    return converted;
+  }
+
+  static CompiledValidatorFn _compileStringChain(
+      List<_StringStep> steps, _ChainType type) {
+    final int length = steps.length;
+
+    final onlyConstraint = length == 1 ? steps[0].constraint : null;
+    if (onlyConstraint != null) {
+      final accepts = onlyConstraint.accepts;
+      return (VineValidationContext ctx, VineFieldContext field) {
+        final value = field.value;
+        if (value is! String) {
+          _handleOtherType(ctx, field, type);
+          return;
+        }
+        if (accepts(value)) return;
+        ctx.errorReporter
+            .reportField(onlyConstraint.rule, field, onlyConstraint.message);
+      };
+    }
+
+    return (VineValidationContext ctx, VineFieldContext field) {
+      final raw = field.value;
+      if (raw is! String) {
+        _handleOtherType(ctx, field, type);
+        return;
+      }
+
+      String value = raw;
+      for (int i = 0; i < length; i++) {
+        final step = steps[i];
+        final convert = step.convert;
+        if (convert != null) {
+          value = convert(value);
+          field.mutate(value);
+          continue;
+        }
+        final constraint = step.constraint!;
+        if (constraint.accepts(value)) continue;
+        if (_reportsError(ctx, field, constraint.rule, constraint.message)) {
+          return;
+        }
+      }
+    };
+  }
+
+  static CompiledValidatorFn _compileNumberChain(
+      List<_NumberConstraint> constraints, _ChainType type) {
+    final int length = constraints.length;
+
+    return (VineValidationContext ctx, VineFieldContext field) {
+      final raw = field.value;
+      final value = raw is num
+          ? raw
+          : raw is String
+              ? num.tryParse(raw)
+              : null;
+      if (value == null || !value.isFinite) {
+        _handleOtherType(ctx, field, type);
+        return;
+      }
+      if (raw is! num) field.mutate(value);
+
+      for (int i = 0; i < length; i++) {
+        final constraint = constraints[i];
+        if (constraint.accepts(value)) continue;
+        if (_reportsError(ctx, field, constraint.rule, constraint.message)) {
+          return;
+        }
+      }
+    };
+  }
+
+  static void _handleOtherType(
+      VineValidationContext ctx, VineFieldContext field, _ChainType type) {
+    final value = field.value;
+    if ((type.isOptional && value is MissingValue) ||
+        (type.isNullable && value == null)) {
+      field.canBeContinue = false;
+      return;
+    }
+    if (_reportsError(ctx, field, type.rule, type.message)) return;
+    _compileRules(type.chainedRules)(ctx, field);
+  }
+
+  static bool _reportsError(VineValidationContext ctx, VineFieldContext field,
+      String rule, String message) {
+    final reporter = ctx.errorReporter;
+    final errorsBefore = reporter.errorCount;
+    reporter.reportField(rule, field, message);
+    return reporter.errorCount > errorsBefore;
+  }
+
+  static CompiledValidatorFn _compileSteps(List<CompiledValidatorFn> steps) {
+    final int length = steps.length;
+
+    if (length == 1) return steps[0];
 
     if (length == 2) {
-      final first = compiled[0];
-      final second = compiled[1];
+      final first = steps[0];
+      final second = steps[1];
       return (VineValidationContext ctx, VineFieldContext field) {
         final eb0 = ctx.errorReporter.errorCount;
         first(ctx, field);
@@ -1314,7 +1454,7 @@ class SchemaCompiler {
     return (VineValidationContext ctx, VineFieldContext field) {
       for (int i = 0; i < length; i++) {
         final errorsBefore = ctx.errorReporter.errorCount;
-        compiled[i](ctx, field);
+        steps[i](ctx, field);
         if (!field.canBeContinue) return;
         if (ctx.errorReporter.errorCount > errorsBefore) return;
       }
@@ -1328,21 +1468,6 @@ class SchemaCompiler {
     return switch (rule) {
       // === String rules ===
       VineStringRule() => _compileStringTypeCheck(rule.message),
-      VineMinLengthRule() => _compileMinLength(rule.minValue, rule.message),
-      VineMaxLengthRule() => _compileMaxLength(rule.maxValue, rule.message),
-      VineFixedLengthRule() => _compileFixedLength(rule.count, rule.message),
-      VineEmailRule() => _compileEmail(rule.message),
-      VinePhoneRule() => _compilePhone(rule.regex, rule.message),
-      VineIpAddressRule() => _compileIpAddress(rule.version, rule.message),
-      VineRegexRule() => _compileRegex(rule.regex, rule.message),
-      VineHexColorRule() => _compileHexColor(rule.message),
-      VineUrlRule() => _compileUrl(rule.protocols, rule.requireTld,
-          rule.requireProtocol, rule.allowUnderscores, rule.message),
-      VineAlphaRule() => _compileAlpha(rule.message),
-      VineAlphaNumericRule() => _compileAlphaNumeric(rule.message),
-      VineStartWithRule() =>
-        _compileStartWith(rule.attemptedValue, rule.message),
-      VineEndWithRule() => _compileEndWith(rule.attemptedValue, rule.message),
       VineConfirmedRule() =>
         _compileConfirmed(rule.targetField, rule.include, rule.message),
       VineTrimRule() => _trim,
@@ -1357,8 +1482,6 @@ class SchemaCompiler {
       VineToCapitalCaseRule() => _toCapitalCase,
       VineToConstantCaseRule() => _toConstantCase,
       VineToDotCaseRule() => _toDotCase,
-      VineUuidRule() => _compileUuid(rule.version, rule.message),
-      VineCreditCardRule() => _compileCreditCard(rule.message),
       VineSameAsRule() => _compileSameAs(rule.value, rule.message),
       VineNotSameAsRule() => _compileNotSameAs(rule.value, rule.message),
       VineInListRule() => _compileInList(rule.values, rule.message),
@@ -1367,13 +1490,7 @@ class SchemaCompiler {
 
       // === Number rules ===
       VineNumberRule() => _compileNumberTypeCheck(rule.message),
-      VineMinRule() => _compileMin(rule.minValue, rule.message),
-      VineMaxRule() => _compileMax(rule.maxValue, rule.message),
       VineRangeRule() => _compileRange(rule.values, rule.message),
-      VineNegativeRule() => _compileNegative(rule.message),
-      VinePositiveRule() => _compilePositive(rule.message),
-      VineDoubleRule() => _compileDouble(rule.message),
-      VineIntegerRule() => _compileInteger(rule.message),
 
       // === Boolean rules ===
       VineBooleanRule() => _compileBooleanTypeCheck(rule.literal, rule.message),
@@ -1428,8 +1545,168 @@ class SchemaCompiler {
       VineUnionRule() => (ctx, field) => rule.handle(ctx, field),
 
       // === Fallback ===
-      _ => (ctx, field) => rule.handle(ctx, field),
+      _ => _compileConstraint(rule) ?? (ctx, field) => rule.handle(ctx, field),
     };
+  }
+
+  static CompiledValidatorFn? _compileConstraint(VineRule rule) {
+    if (_stringConstraint(rule) case _StringConstraint constraint) {
+      return (VineValidationContext ctx, VineFieldContext field) {
+        if (field.value case String value when !constraint.accepts(value)) {
+          ctx.errorReporter
+              .reportField(constraint.rule, field, constraint.message);
+        }
+      };
+    }
+    if (_numberConstraint(rule) case _NumberConstraint constraint) {
+      return (VineValidationContext ctx, VineFieldContext field) {
+        if (field.value case num value when !constraint.accepts(value)) {
+          ctx.errorReporter
+              .reportField(constraint.rule, field, constraint.message);
+        }
+      };
+    }
+    return null;
+  }
+
+  static _StringStep? _stringStep(VineRule rule) {
+    switch (rule) {
+      case VineTrimRule():
+        return _StringStep.convert((value) => value.trim());
+      case VineUpperCaseRule():
+        return _StringStep.convert((value) => value.toUpperCase());
+      case VineLowerCaseRule():
+        return _StringStep.convert((value) => value.toLowerCase());
+      case VineNormalizeEmailRule(:final lowerCase):
+        return _StringStep.convert(
+            (value) => normalizeEmailAddress(value, lowercase: lowerCase));
+      default:
+        final constraint = _stringConstraint(rule);
+        return constraint == null ? null : _StringStep.check(constraint);
+    }
+  }
+
+  static _StringConstraint? _stringConstraint(VineRule rule) {
+    switch (rule) {
+      case VineMinLengthRule(:final minValue, :final message):
+        return _StringConstraint(
+            'minLength',
+            message ??
+                mappedErrors['minLength']!.replaceAll('{min}', '$minValue'),
+            (value) => value.length >= minValue);
+      case VineMaxLengthRule(:final maxValue, :final message):
+        return _StringConstraint(
+            'maxLength',
+            message ??
+                mappedErrors['maxLength']!.replaceAll('{max}', '$maxValue'),
+            (value) => value.length <= maxValue);
+      case VineFixedLengthRule(:final count, :final message):
+        return _StringConstraint(
+            'fixedLength',
+            message ??
+                mappedErrors['fixedLength']!.replaceAll('{length}', '$count'),
+            (value) => value.length == count);
+      case VineEmailRule(:final message):
+        return _StringConstraint(
+            'email', message ?? mappedErrors['email']!, isEmailSimd);
+      case VinePhoneRule(:final regex, :final message):
+        return _StringConstraint('phone', message ?? mappedErrors['phone']!,
+            (regex ?? europeanPhoneRegex).hasMatch);
+      case VineIpAddressRule(:final version, :final message):
+        return _StringConstraint(
+            'ipAddress',
+            message ?? mappedErrors['ipAddress']!,
+            (value) => value.isIP(version?.value));
+      case VineRegexRule(:final regex, :final message):
+        return _StringConstraint(
+            'regex',
+            message ??
+                mappedErrors['regex']!.replaceAll('{pattern}', regex.pattern),
+            regex.hasMatch);
+      case VineHexColorRule(:final message):
+        return _StringConstraint('hexColor',
+            message ?? mappedErrors['hexColor']!, (value) => value.isHexColor);
+      case VineUrlRule(:final message):
+        final options = {
+          'protocols': rule.protocols,
+          'requireTld': rule.requireTld,
+          'requireProtocol': rule.requireProtocol,
+          'allowUnderscores': rule.allowUnderscores,
+        };
+        return _StringConstraint('url', message ?? mappedErrors['url']!,
+            (value) => value.isURL(options));
+      case VineAlphaRule(:final message):
+        return _StringConstraint('alpha', message ?? mappedErrors['alpha']!,
+            (value) => value.isAlpha);
+      case VineAlphaNumericRule(:final message):
+        return _StringConstraint(
+            'alphaNumeric',
+            message ?? mappedErrors['alphaNumeric']!,
+            (value) => value.isAlphanumeric);
+      case VineStartWithRule(:final attemptedValue, :final message):
+        return _StringConstraint(
+            'startWith',
+            message ??
+                mappedErrors['startWith']!
+                    .replaceAll('{value}', attemptedValue),
+            (value) => value.startsWith(attemptedValue));
+      case VineEndWithRule(:final attemptedValue, :final message):
+        return _StringConstraint(
+            'endWith',
+            message ??
+                mappedErrors['endWith']!.replaceAll('{value}', attemptedValue),
+            (value) => value.endsWith(attemptedValue));
+      case VineUuidRule(:final message):
+        return _StringConstraint('uuid', message ?? mappedErrors['uuid']!,
+            (value) => value.isUUID());
+      case VineCreditCardRule(:final message):
+        return _StringConstraint(
+            'creditCard',
+            message ?? mappedErrors['creditCard']!,
+            (value) => value.isCreditCard);
+      case VineInListRule(:final values, :final message):
+        return _StringConstraint(
+            'inList', message ?? mappedErrors['inList']!, values.contains);
+      case VineNotInListRule(:final values, :final message):
+        return _StringConstraint(
+            'notInList',
+            message ?? mappedErrors['notInList']!,
+            (value) => !values.contains(value));
+      default:
+        return null;
+    }
+  }
+
+  static _NumberConstraint? _numberConstraint(VineRule rule) {
+    switch (rule) {
+      case VineMinRule(:final minValue, :final message):
+        return _NumberConstraint(
+            'min',
+            message ?? mappedErrors['min']!.replaceAll('{min}', '$minValue'),
+            (value) => !(value.isNegative || value < minValue));
+      case VineMaxRule(:final maxValue, :final message):
+        return _NumberConstraint(
+            'max',
+            message ?? mappedErrors['max']!.replaceAll('{max}', '$maxValue'),
+            (value) => !(value.isNegative || value > maxValue));
+      case VineRangeRule(:final values, :final message):
+        return _NumberConstraint(
+            'range', message ?? mappedErrors['range']!, values.contains);
+      case VineNegativeRule(:final message):
+        return _NumberConstraint('negative',
+            message ?? mappedErrors['negative']!, (value) => value.isNegative);
+      case VinePositiveRule(:final message):
+        return _NumberConstraint('positive',
+            message ?? mappedErrors['positive']!, (value) => !value.isNegative);
+      case VineDoubleRule(:final message):
+        return _NumberConstraint('double', message ?? mappedErrors['double']!,
+            (value) => value is double);
+      case VineIntegerRule(:final message):
+        return _NumberConstraint('integer', message ?? mappedErrors['integer']!,
+            (value) => value is int);
+      default:
+        return null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1441,145 +1718,6 @@ class SchemaCompiler {
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value is! String) {
         ctx.errorReporter.reportField('string', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileMinLength(int min, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['minLength']!.replaceAll('{min}', min.toString());
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when value.length < min) {
-        ctx.errorReporter.reportField('minLength', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileMaxLength(int max, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['maxLength']!.replaceAll('{max}', max.toString());
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when value.length > max) {
-        ctx.errorReporter.reportField('maxLength', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileFixedLength(int count, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['fixedLength']!.replaceAll('{length}', count.toString());
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when value.length != count) {
-        ctx.errorReporter.reportField('fixedLength', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileEmail(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['email']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !isEmailSimd(value)) {
-        ctx.errorReporter.reportField('email', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compilePhone(RegExp? regex, String? customMsg) {
-    final currentRegexp = regex ?? europeanPhoneRegex;
-    final msg = customMsg ?? mappedErrors['phone']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !currentRegexp.hasMatch(value)) {
-        ctx.errorReporter.reportField('phone', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileIpAddress(
-      IpAddressVersion? version, String? customMsg) {
-    final msg = customMsg ?? mappedErrors['ipAddress']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !value.isIP(version?.value)) {
-        ctx.errorReporter.reportField('ipAddress', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileRegex(RegExp regex, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['regex']!.replaceAll('{pattern}', regex.pattern);
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !regex.hasMatch(value)) {
-        ctx.errorReporter.reportField('regex', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileHexColor(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['hexColor']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !value.isHexColor) {
-        ctx.errorReporter.reportField('hexColor', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileUrl(
-      List<String> protocols,
-      bool requireTld,
-      bool requireProtocol,
-      bool allowUnderscores,
-      String? customMsg) {
-    final msg = customMsg ?? mappedErrors['url']!;
-    final options = {
-      'protocols': protocols,
-      'requireTld': requireTld,
-      'requireProtocol': requireProtocol,
-      'allowUnderscores': allowUnderscores,
-    };
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !value.isURL(options)) {
-        ctx.errorReporter.reportField('url', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileAlpha(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['alpha']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !value.isAlpha) {
-        ctx.errorReporter.reportField('alpha', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileAlphaNumeric(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['alphaNumeric']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !value.isAlphanumeric) {
-        ctx.errorReporter.reportField('alphaNumeric', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileStartWith(
-      String attemptedValue, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['startWith']!.replaceAll('{value}', attemptedValue);
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value
-          when !value.startsWith(attemptedValue)) {
-        ctx.errorReporter.reportField('startWith', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileEndWith(
-      String attemptedValue, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['endWith']!.replaceAll('{value}', attemptedValue);
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !value.endsWith(attemptedValue)) {
-        ctx.errorReporter.reportField('endWith', field, msg);
       }
     };
   }
@@ -1607,25 +1745,6 @@ class SchemaCompiler {
 
       if (!include) {
         ctx.data.remove(confirmedKey);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileUuid(
-      UuidVersion? version, String? customMsg) {
-    final msg = customMsg ?? mappedErrors['uuid']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !value.isUUID()) {
-        ctx.errorReporter.reportField('uuid', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileCreditCard(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['creditCard']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case String value when !value.isCreditCard) {
-        ctx.errorReporter.reportField('creditCard', field, msg);
       }
     };
   }
@@ -1707,70 +1826,12 @@ class SchemaCompiler {
     };
   }
 
-  static CompiledValidatorFn _compileMin(num minValue, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['min']!.replaceAll('{min}', minValue.toString());
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case num value
-          when value.isNegative || value < minValue) {
-        ctx.errorReporter.reportField('min', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileMax(num maxValue, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['max']!.replaceAll('{max}', maxValue.toString());
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case num value
-          when value.isNegative || value > maxValue) {
-        ctx.errorReporter.reportField('max', field, msg);
-      }
-    };
-  }
-
   static CompiledValidatorFn _compileRange(
       List<num> values, String? customMsg) {
     final msg = customMsg ?? mappedErrors['range']!;
     return (VineValidationContext ctx, VineFieldContext field) {
       if (!values.contains(field.value as num)) {
         ctx.errorReporter.reportField('range', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileNegative(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['negative']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case num value when !value.isNegative) {
-        ctx.errorReporter.reportField('negative', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compilePositive(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['positive']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case num value when value.isNegative) {
-        ctx.errorReporter.reportField('positive', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileDouble(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['double']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case num value when value is! double) {
-        ctx.errorReporter.reportField('double', field, msg);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileInteger(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['integer']!;
-    return (VineValidationContext ctx, VineFieldContext field) {
-      if (field.value case num value when value is! int) {
-        ctx.errorReporter.reportField('integer', field, msg);
       }
     };
   }
@@ -2242,6 +2303,42 @@ class SchemaCompiler {
 
 class _ObjectShape {
   bool ignoresPathWhenValueIsMap = false;
+}
+
+class _ChainType {
+  final String rule;
+  final String message;
+  final bool isOptional;
+  final bool isNullable;
+  final List<VineRule> chainedRules;
+
+  _ChainType(this.rule, this.message, List<VineRule> guards, this.chainedRules)
+      : isOptional = guards.any((r) => r is VineOptionalRule),
+        isNullable = guards.any((r) => r is VineNullableRule);
+}
+
+class _StringConstraint {
+  final String rule;
+  final String message;
+  final bool Function(String value) accepts;
+
+  const _StringConstraint(this.rule, this.message, this.accepts);
+}
+
+class _StringStep {
+  final _StringConstraint? constraint;
+  final String Function(String value)? convert;
+
+  const _StringStep.check(this.constraint) : convert = null;
+  const _StringStep.convert(this.convert) : constraint = null;
+}
+
+class _NumberConstraint {
+  final String rule;
+  final String message;
+  final bool Function(num value) accepts;
+
+  const _NumberConstraint(this.rule, this.message, this.accepts);
 }
 
 class _CompiledGroupRule {
