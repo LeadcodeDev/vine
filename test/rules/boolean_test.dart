@@ -132,7 +132,15 @@ void main() {
       expect(() => validator.validate({'flag': true}), returnsNormally);
     });
 
-    // Note: invalid case omitted — library bug: 'requiredIfMissing' key missing from mappedErrors
+    test('is invalid when dependency is missing and value is null', () {
+      final validator = vine.compile(vine.object({
+        'field': vine.string().optional(),
+        'flag': vine.boolean().requiredIfMissing(['field']),
+      }));
+
+      expect(() => validator.validate({'flag': null}),
+          throwsA(isA<VineValidationException>()));
+    });
   });
 
   group('VineBoolean.includeLiteral edge cases', () {

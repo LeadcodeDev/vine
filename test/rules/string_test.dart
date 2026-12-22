@@ -962,6 +962,64 @@ void main() {
     });
   });
 
+  group('Rules whose default message was missing', () {
+    test('requiredIfMissing reports an error when it applies', () {
+      final validator = vine.compile(vine.object({
+        'a': vine.string().optional(),
+        'b': vine.string().optional(),
+        'f': vine.string().nullable().requiredIfMissing(['a', 'b']),
+      }));
+
+      final (error, _) = validator.tryValidate({'f': null});
+
+      expect([for (final item in error!.message['errors']) item['rule']],
+          ['requiredIfMissing']);
+    });
+
+    test('requiredIfAnyMissing reports an error when it applies', () {
+      final validator = vine.compile(vine.object({
+        'a': vine.string().optional(),
+        'b': vine.string().optional(),
+        'f': vine.string().nullable().requiredIfAnyMissing(['a', 'b']),
+      }));
+
+      final (error, _) = validator.tryValidate({'f': null});
+
+      expect([for (final item in error!.message['errors']) item['rule']],
+          ['requiredIfMissingAny']);
+    });
+
+    test('vine.validate reports requiredIfMissing when it applies', () {
+      final schema = vine.object({
+        'a': vine.string().optional(),
+        'f': vine.string().nullable().requiredIfMissing(['a']),
+      });
+
+      expect(() => vine.validate({'f': null}, schema),
+          throwsA(isA<VineValidationException>()));
+    });
+
+    test('vine.validate reports duplicates of a unique list', () {
+      final schema = vine.object({'tags': vine.array(vine.string()).unique()});
+
+      expect(
+          () => vine.validate({
+                'tags': ['a', 'a']
+              }, schema),
+          throwsA(isA<VineValidationException>()));
+    });
+
+    test('vine.validate reports a value rejected by the hex color rule', () {
+      final schema = vine.object({
+        'color':
+            VineStringSchema([VineStringRule(null), VineHexColorRule(null)]),
+      });
+
+      expect(() => vine.validate({'color': 'zzz'}, schema),
+          throwsA(isA<VineValidationException>()));
+    });
+  });
+
   group('normalizeEmail', () {
     const normalized = {
       'John.Doe@Example.COM': 'john.doe@example.com',

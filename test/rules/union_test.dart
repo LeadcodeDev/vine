@@ -144,7 +144,16 @@ void main() {
       expect(() => validator.validate({'value': 'bar'}), returnsNormally);
     });
 
-    // Note: invalid case omitted — library bug: 'requiredIfMissing' key missing from mappedErrors
+    test('is invalid when dependency is missing and value is null', () {
+      final validator = vine.compile(vine.object({
+        'field': vine.string().optional(),
+        'value': vine
+            .union([vine.string(), vine.number()]).requiredIfMissing(['field']),
+      }));
+
+      expect(() => validator.validate({'value': null}),
+          throwsA(isA<VineValidationException>()));
+    });
   });
 
   group('Union with 3+ types', () {

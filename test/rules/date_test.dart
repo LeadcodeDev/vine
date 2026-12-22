@@ -323,7 +323,15 @@ void main() {
       expect(() => validator.validate({'date': '2021-01-01'}), returnsNormally);
     });
 
-    // Note: invalid case omitted — library bug: 'requiredIfMissing' key missing from mappedErrors
+    test('is invalid when dependency is missing and value is null', () {
+      final validator = vine.compile(vine.object({
+        'field': vine.string().optional(),
+        'date': vine.date().requiredIfMissing(['field']),
+      }));
+
+      expect(() => validator.validate({'date': null}),
+          throwsA(isA<VineValidationException>()));
+    });
   });
 
   group('VineDate.requiredIfAnyMissing', () {
@@ -338,7 +346,16 @@ void main() {
           returnsNormally);
     });
 
-    // Note: invalid case omitted — library bug: 'requiredIfMissingAny' key missing from mappedErrors
+    test('is invalid when every dependency is missing and value is null', () {
+      final validator = vine.compile(vine.object({
+        'first': vine.string().optional(),
+        'second': vine.string().optional(),
+        'date': vine.date().requiredIfAnyMissing(['first', 'second']),
+      }));
+
+      expect(() => validator.validate({'date': null}),
+          throwsA(isA<VineValidationException>()));
+    });
   });
 
   group('Date before edge cases', () {

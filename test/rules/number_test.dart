@@ -344,7 +344,15 @@ void main() {
       expect(() => validator.validate({'age': 10}), returnsNormally);
     });
 
-    // Note: invalid case omitted — library bug: 'requiredIfMissing' key missing from mappedErrors
+    test('invalid: dependency missing and value is null', () {
+      final validator = vine.compile(vine.object({
+        'field': vine.string().optional(),
+        'age': vine.number().requiredIfMissing(['field']),
+      }));
+
+      expect(() => validator.validate({'age': null}),
+          throwsA(isA<VineValidationException>()));
+    });
   });
 
   group('VineNumber - requiredIfAnyMissing', () {
@@ -359,7 +367,16 @@ void main() {
           returnsNormally);
     });
 
-    // Note: invalid case omitted — library bug: 'requiredIfMissingAny' key missing from mappedErrors
+    test('invalid: every dependency missing and value is null', () {
+      final validator = vine.compile(vine.object({
+        'first': vine.string().optional(),
+        'second': vine.string().optional(),
+        'age': vine.number().requiredIfAnyMissing(['first', 'second']),
+      }));
+
+      expect(() => validator.validate({'age': null}),
+          throwsA(isA<VineValidationException>()));
+    });
   });
 
   group('VineNumber - transform', () {

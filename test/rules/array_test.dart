@@ -328,7 +328,15 @@ void main() {
           returnsNormally);
     });
 
-    // Note: invalid case omitted — library bug: 'requiredIfMissing' key missing from mappedErrors
+    test('is invalid when dependency is missing and value is null', () {
+      final validator = vine.compile(vine.object({
+        'field': vine.string().optional(),
+        'array': vine.array(vine.string()).requiredIfMissing(['field']),
+      }));
+
+      expect(() => validator.validate({'array': null}),
+          throwsA(isA<VineValidationException>()));
+    });
   });
 
   group('VineArray of objects', () {
