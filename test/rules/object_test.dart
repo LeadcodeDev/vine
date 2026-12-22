@@ -648,6 +648,86 @@ void main() {
     });
   });
 
+  group('Nested object reached with parent keys', () {
+    List<List<String>> errorPaths(Validator validator, dynamic data) {
+      final (error, _) = validator.tryValidate(data);
+      return [
+        for (final item in error!.message['errors'])
+          (item['field'] as String).split('.')
+      ];
+    }
+
+    Validator listOfNested() => vine.compile(vine.array(vine.object({
+          'a': vine.object({'b': vine.string().minLength(1)}),
+        })));
+
+    Validator nestedNextToNumber() => vine.compile(vine.object({
+          'n': vine.number(),
+          'user': vine.object({
+            'profile': vine.object({'name': vine.string().minLength(1)}),
+          }),
+        }));
+
+    test('accepts a valid nested object held by a list element', () {
+      final data = [
+        {
+          'a': {'b': 'ok'}
+        }
+      ];
+
+      expect(listOfNested().validate(data), data);
+    });
+
+    test('reports a nested field of a list element under its index', () {
+      final paths = errorPaths(listOfNested(), [
+        {
+          'a': {'b': 'ok'}
+        },
+        {
+          'a': {'b': 2}
+        },
+      ]);
+
+      expect(paths, [
+        ['1', 'a', 'b']
+      ]);
+    });
+
+    test('reports a missing nested object of a list element', () {
+      final paths = errorPaths(listOfNested(), [
+        {'a': 'not an object'}
+      ]);
+
+      expect(paths, [
+        ['0', 'a']
+      ]);
+    });
+
+    test('accepts a valid nested object next to a number field', () {
+      final data = {
+        'n': 1,
+        'user': {
+          'profile': {'name': 'ok'}
+        }
+      };
+
+      expect(nestedNextToNumber().validate(data), data);
+    });
+
+    test('reports a nested field next to a number field under its parents', () {
+      final paths = errorPaths(nestedNextToNumber(), {
+        'n': 1,
+        'user': {
+          'profile': {'name': 2}
+        }
+      });
+
+      expect(paths, [
+        ['user', 'profile', 'name']
+      ]);
+    });
+  });
+
   group('VineObject child errors', () {
     List<List<String>> errorPaths(Validator validator, dynamic data) {
       final (error, _) = validator.tryValidate(data);
