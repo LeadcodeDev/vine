@@ -78,7 +78,7 @@ void main() {
 
     final data = validator.validate(payload);
     print('Valid data: $data');
-  } on ValidationException catch (e) {
+  } on VineValidationException catch (e) {
     print('Validation error: ${e.message}');
   }
 }
