@@ -774,6 +774,34 @@ void main() {
       ]);
     });
 
+    test('reports both indexes for each inner list of strings with a rule', () {
+      final validator =
+          vine.compile(vine.array(vine.array(vine.string().minLength(2))));
+
+      final paths = errorPaths(validator, [
+        ['ab', 'c'],
+        ['ab', 'cd', 'e']
+      ]);
+
+      expect(paths.map((path) => path.take(2)), [
+        ['0', '1'],
+        ['1', '2']
+      ]);
+    });
+
+    test('ends the path of a string with a rule with the key of its list', () {
+      final validator = vine.compile(
+          vine.object({'tags': vine.array(vine.string().minLength(2))}));
+
+      final paths = errorPaths(validator, {
+        'tags': ['ab', 'c']
+      });
+
+      expect(paths, [
+        ['1', 'tags']
+      ]);
+    });
+
     test('reports each invalid union element with its own index', () {
       final validator =
           vine.compile(vine.array(vine.union([vine.string(), vine.number()])));
