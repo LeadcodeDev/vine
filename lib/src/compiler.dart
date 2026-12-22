@@ -1810,7 +1810,7 @@ class SchemaCompiler {
         mappedErrors['array.minLength']!
             .replaceAll('{min}', minValue.toString());
     return (VineValidationContext ctx, VineFieldContext field) {
-      if ((field.value as List).length < minValue) {
+      if (field.value case List values when values.length < minValue) {
         ctx.errorReporter.reportField('array.minLength', field, msg);
       }
     };
@@ -1822,7 +1822,7 @@ class SchemaCompiler {
         mappedErrors['array.maxLength']!
             .replaceAll('{max}', maxValue.toString());
     return (VineValidationContext ctx, VineFieldContext field) {
-      if ((field.value as List).length > maxValue) {
+      if (field.value case List values when values.length > maxValue) {
         ctx.errorReporter.reportField('array.maxLength', field, msg);
       }
     };
@@ -1834,7 +1834,7 @@ class SchemaCompiler {
         mappedErrors['array.fixedLength']!
             .replaceAll('{length}', count.toString());
     return (VineValidationContext ctx, VineFieldContext field) {
-      if ((field.value as List).length != count) {
+      if (field.value case List values when values.length != count) {
         ctx.errorReporter.reportField('array.fixedLength', field, msg);
       }
     };

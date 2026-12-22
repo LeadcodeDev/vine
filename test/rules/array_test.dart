@@ -667,6 +667,42 @@ void main() {
     });
   });
 
+  group('VineArray length rules on a value that is not a list', () {
+    final schemas = <String, VineArray Function()>{
+      'minLength': () => vine.array(vine.string()).minLength(1),
+      'maxLength': () => vine.array(vine.string()).maxLength(3),
+      'fixedLength': () => vine.array(vine.string()).fixedLength(2),
+    };
+    final payloads = <String, Map<String, dynamic>>{
+      'a string': {'tags': 'x'},
+      'a number': {'tags': 42},
+      'null': {'tags': null},
+      'a missing key': {},
+    };
+
+    for (final MapEntry(key: rule, value: schema) in schemas.entries) {
+      for (final MapEntry(key: label, value: payload) in payloads.entries) {
+        test('$rule reports an array error for $label', () {
+          final validator = vine.compile(vine.object({'tags': schema()}));
+
+          final (error, _) = validator.tryValidate(payload);
+
+          expect([for (final item in error!.message['errors']) item['rule']],
+              ['array']);
+        });
+      }
+    }
+
+    test('minLength reports an array error for a top-level string', () {
+      final validator = vine.compile(vine.array(vine.string()).minLength(2));
+
+      final (error, _) = validator.tryValidate('str');
+
+      expect([for (final item in error!.message['errors']) item['rule']],
+          ['array']);
+    });
+  });
+
   group('VineArray element errors', () {
     List<List<String>> errorPaths(Validator validator, dynamic data) {
       final (error, _) = validator.tryValidate(data);
