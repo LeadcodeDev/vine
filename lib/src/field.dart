@@ -47,7 +47,7 @@ final class VineField implements VineFieldContext {
     this.value = value;
     canBeContinue = true;
     isUnion = false;
-    customKeys.clear();
+    if (customKeys.isNotEmpty) customKeys.clear();
   }
 
   @override

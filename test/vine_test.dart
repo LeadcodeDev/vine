@@ -103,6 +103,17 @@ void main() {
       expect(fields(first), ['id']);
       expect(fields(second), ['name']);
     });
+
+    test('reports a failing root union the same way on every call', () {
+      final validator =
+          vine.compile(vine.union([vine.string(), vine.number()]));
+
+      final (first, _) = validator.tryValidate(true);
+      final (second, _) = validator.tryValidate(true);
+
+      expect(first!.message['errors'], hasLength(1));
+      expect(second!.message['errors'], first.message['errors']);
+    });
   });
 
   group('Validator.schema', () {
