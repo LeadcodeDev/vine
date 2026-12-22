@@ -973,6 +973,10 @@ class SchemaCompiler {
 
     // Check if element schema is recursively pure (no mutations)
     if (_isRecursivelyPure(arrayRule.schema)) {
+      if (_getInlineKind(arrayRule.schema) == _InlineKind.stringCheck) {
+        return _compileArrayOfPlainStrings(
+            compiledElement, additionalRules, arrayErrorMsg);
+      }
       return _compileArrayPure(compiledElement, additionalRules, arrayErrorMsg);
     }
 
@@ -1082,6 +1086,57 @@ class SchemaCompiler {
 
       ctx.errorReporter.reportField('array', field, arrayErrorMsg);
     };
+  }
+
+  static CompiledValidatorFn _compileArrayOfPlainStrings(
+    CompiledValidatorFn compiledElement,
+    List<CompiledValidatorFn> additionalRules,
+    String arrayErrorMsg,
+  ) {
+    final currentField = VineField('', null);
+
+    return (VineValidationContext ctx, VineFieldContext field) {
+      for (int a = 0; a < additionalRules.length; a++) {
+        final errorsBefore = ctx.errorReporter.errorCount;
+        additionalRules[a](ctx, field);
+        if (!field.canBeContinue) return;
+        if (ctx.errorReporter.errorCount > errorsBefore) return;
+      }
+
+      final values = field.value;
+      if (values is! List) {
+        ctx.errorReporter.reportField('array', field, arrayErrorMsg);
+        return;
+      }
+
+      for (int i = 0; i < values.length; i++) {
+        final value = values[i];
+        if (value is String) continue;
+
+        _setElementPath(currentField, field, i);
+        currentField.value = value;
+        compiledElement(ctx, currentField);
+      }
+    };
+  }
+
+  @pragma('vm:prefer-inline')
+  static void _setElementPath(
+      VineField element, VineFieldContext array, int index) {
+    final parentKeys = array.customKeys;
+    final baseLength = parentKeys.length;
+    final keys = element.customKeys;
+    if (keys.length == baseLength + 1) {
+      for (int k = 0; k < baseLength; k++) {
+        keys[k] = parentKeys[k];
+      }
+      keys[baseLength] = _indexToString(index);
+    } else {
+      keys.clear();
+      keys.addAll(parentKeys);
+      keys.add(_indexToString(index));
+    }
+    element.name = array.name;
   }
 
   // ---------------------------------------------------------------------------
