@@ -1016,6 +1016,39 @@ void main() {
       expect(() => validator.validate({'email': 'user@localhost'}),
           throwsA(isA<VineValidationException>()));
     });
+
+    const emailCases = {
+      'user@example.com': true,
+      'john.doe@example.com': true,
+      '@example.com': false,
+      'john.doe@example': false,
+      'user@example.com ': false,
+      '': false,
+    };
+
+    for (final MapEntry(key: input, value: isValid) in emailCases.entries) {
+      final verb = isValid ? 'accepts' : 'rejects';
+
+      test('compiled validator $verb "$input"', () {
+        final validator = vine.compile(vine.object({
+          'email': vine.string().email(),
+        }));
+
+        final (error, _) = validator.tryValidate({'email': input});
+
+        expect(error == null, isValid);
+      });
+
+      test('vine.validate $verb "$input"', () {
+        final schema = vine.object({'email': vine.string().email()});
+
+        expect(
+            () => vine.validate({'email': input}, schema),
+            isValid
+                ? returnsNormally
+                : throwsA(isA<VineValidationException>()));
+      });
+    }
   });
 
   group('Phone edge cases', () {
