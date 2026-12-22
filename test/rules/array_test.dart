@@ -940,4 +940,205 @@ void main() {
       expect(validator.validate(data), data);
     });
   });
+
+  group('VineArray of objects that change no value', () {
+    List<Map<String, Object>> errorsOf(Validator validator, dynamic data) {
+      final (error, _) = validator.tryValidate(data);
+      return List<Map<String, Object>>.from(error!.message['errors']);
+    }
+
+    List<Object?> rulesOf(Validator validator, dynamic data) =>
+        [for (final item in errorsOf(validator, data)) item['rule']];
+
+    List<Object?> fieldsOfObjectErrors(Validator validator, dynamic data) => [
+          for (final item in errorsOf(validator, data))
+            if (item['rule'] == 'object') item['field']
+        ];
+
+    VineSchema people() => vine.array(vine.object({'n': vine.string()}));
+
+    test('returns the list unchanged', () {
+      final validator = vine.compile(people());
+      final data = [
+        {'n': 'a'},
+        {'n': 'b'}
+      ];
+
+      expect(validator.validate(data), data);
+    });
+
+    test('reports a value that is not a list', () {
+      final validator = vine.compile(people());
+
+      expect(rulesOf(validator, {'n': 'a'}), ['array']);
+    });
+
+    test('reports only the list when a list rule fails', () {
+      final validator = vine
+          .compile(vine.array(vine.object({'n': vine.string()})).minLength(2));
+
+      expect(rulesOf(validator, [5]), ['array.minLength']);
+    });
+
+    test('reports an element that is not an object at its index', () {
+      final validator = vine.compile(people());
+
+      final fields = fieldsOfObjectErrors(validator, [
+        {'n': 'a'},
+        3,
+        {'n': 'b'},
+        null
+      ]);
+
+      expect(fields, ['1.', '3.']);
+    });
+
+    test('reports the elements in order, whatever is wrong with each', () {
+      final validator = vine.compile(people());
+
+      final rules = rulesOf(validator, [
+        3,
+        {'n': 1},
+        4
+      ]);
+
+      expect(rules, ['object', 'string', 'object']);
+    });
+
+    test('puts the keys of the parent objects before the index', () {
+      final validator = vine.compile(vine.object({
+        'team': vine.object({'users': people()})
+      }));
+
+      final fields = fieldsOfObjectErrors(validator, {
+        'team': {
+          'users': [
+            {'n': 'a'},
+            7
+          ]
+        }
+      });
+
+      expect(fields, ['team.1.users']);
+    });
+
+    test('puts the indexes of the outer lists before the index', () {
+      final validator = vine.compile(vine.array(vine.array(people())));
+
+      final fields = fieldsOfObjectErrors(validator, [
+        [
+          [
+            {'n': 'a'},
+            1
+          ]
+        ]
+      ]);
+
+      expect(fields, ['0.0.1.']);
+    });
+
+    test('reports the index of each call when a valid call comes between', () {
+      final validator = vine.compile(people());
+
+      final first = fieldsOfObjectErrors(validator, [
+        {'n': 'a'},
+        {'n': 'b'},
+        2
+      ]);
+      validator.validate([
+        {'n': 'a'}
+      ]);
+      final second = fieldsOfObjectErrors(validator, [
+        0,
+        {'n': 'b'}
+      ]);
+
+      expect([
+        first,
+        second
+      ], [
+        ['2.'],
+        ['0.']
+      ]);
+    });
+
+    test('reports a field of an element by its key alone', () {
+      final validator = vine.compile(people());
+
+      final errors = errorsOf(validator, [
+        7,
+        {'n': 1}
+      ]);
+
+      expect(errors.map((item) => item['field']), ['0.', 'n']);
+    });
+
+    test('applies the rule of a field', () {
+      final validator = vine
+          .compile(vine.array(vine.object({'n': vine.string().minLength(2)})));
+
+      final rules = rulesOf(validator, [
+        {'n': 'ab'},
+        {'n': 'c'},
+        5
+      ]);
+
+      expect(rules, ['minLength', 'object']);
+    });
+
+    test('accepts an element that leaves an optional field out', () {
+      final validator = vine
+          .compile(vine.array(vine.object({'n': vine.string().optional()})));
+      final data = [
+        <String, dynamic>{},
+        {'n': 'a'}
+      ];
+
+      expect(validator.validate(data), data);
+    });
+
+    test('rejects an optional field that is not a string', () {
+      final validator = vine
+          .compile(vine.array(vine.object({'n': vine.string().optional()})));
+
+      final rules = rulesOf(validator, [
+        {'n': 1},
+        'x'
+      ]);
+
+      expect(rules, ['string', 'object']);
+    });
+
+    test('keeps the index in the path of a field of a nested object', () {
+      final validator = vine.compile(vine.array(vine.object({
+        'a': vine.object({'b': vine.string()})
+      })));
+
+      final errors = errorsOf(validator, [
+        {
+          'a': {'b': 'x'}
+        },
+        {
+          'a': {'b': 1}
+        }
+      ]);
+
+      expect(errors.map((item) => item['field']), ['1.a.b']);
+    });
+
+    test('converts the number of each element', () {
+      final validator =
+          vine.compile(vine.array(vine.object({'n': vine.number()})));
+
+      final result = validator.validate([
+        {'n': '1'},
+        {'n': 2}
+      ]);
+
+      expect(result, [
+        {'n': 1},
+        {'n': 2}
+      ]);
+    });
+  });
 }
