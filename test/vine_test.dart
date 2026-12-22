@@ -441,7 +441,7 @@ void main() {
 
       for (final MapEntry(key: shape, value: (schema, data))
           in accepted.entries) {
-        test('returns $shape as given, with $reporterName', () {
+        test('returns $shape unchanged, with $reporterName', () {
           expect(compile(schema).validate(data), data);
         });
       }
