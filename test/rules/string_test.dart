@@ -962,6 +962,67 @@ void main() {
     });
   });
 
+  group('normalizeEmail', () {
+    const normalized = {
+      'John.Doe@Example.COM': 'john.doe@example.com',
+      'USER+tag@Example.com': 'user+tag@example.com',
+      'Foo.Bar+tag@GMAIL.com': 'foobar@gmail.com',
+      'Foo.Bar+tag@GoogleMail.com': 'foobar@gmail.com',
+      'a@1.c': 'a@1.c',
+      'a@b_c.d': 'a@b_c.d',
+      'a@b~c.d-e': 'a@b~c.d-e',
+      'é@ü.fr': 'é@ü.fr',
+      '"quoted local"@example.com': '"quoted local"@example.com',
+      '"a\\"b"@example.com': '"a\\"b"@example.com',
+      "a!#\$%&'*+-/=?^_`{|}~b@example.com":
+          "a!#\$%&'*+-/=?^_`{|}~b@example.com",
+      'not-an-email': '',
+      'a@b': '',
+      'a@b.': '',
+      'a@.b': '',
+      'a.@b.c': '',
+      '.a@b.c': '',
+      'a..b@b.c': '',
+      'a.b@gmail.com@evil.com': '',
+      'a b@c.d': '',
+      'a@b.c ': '',
+      'a@b-.c': '',
+      'a@b.c1': '',
+      '"a"b@example.com': '',
+      '': '',
+    };
+
+    for (final MapEntry(key: input, value: expected) in normalized.entries) {
+      test('turns "$input" into "$expected"', () {
+        final validator = vine.compile(vine.object({
+          'email': vine.string().normalizeEmail(),
+        }));
+
+        expect(validator.validate({'email': input}), {'email': expected});
+      });
+    }
+
+    test('keeps the case of the local part when lowercase is false', () {
+      final validator = vine.compile(vine.object({
+        'email': vine.string().normalizeEmail(lowercase: false),
+      }));
+
+      expect(validator.validate({'email': 'John.Doe@Example.COM'}),
+          {'email': 'John.Doe@example.com'});
+    });
+
+    test('answers quickly on a long run of one-letter labels', () {
+      final validator = vine.compile(vine.object({
+        'email': vine.string().email().normalizeEmail(),
+      }));
+      final stopwatch = Stopwatch()..start();
+
+      validator.validate({'email': 'a@${'a.' * 24}'});
+
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+  });
+
   group('Email edge cases', () {
     test('valid email with subdomain', () {
       final validator = vine.compile(vine.object({

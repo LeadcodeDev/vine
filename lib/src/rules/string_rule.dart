@@ -286,9 +286,8 @@ final class VineNormalizeEmailRule implements VineRule {
 
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
-    field.mutate((field.value as String).normalizeEmail({
-      'lowercase': lowerCase,
-    }));
+    field.mutate(
+        normalizeEmailAddress(field.value as String, lowercase: lowerCase));
   }
 }
 
