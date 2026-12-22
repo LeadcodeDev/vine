@@ -806,4 +806,110 @@ void main() {
       expect(paths.map((path) => path.last), ['tags', 'tags']);
     });
   });
+
+  group('VineArray of strings', () {
+    List<Map<String, Object>> errorsOf(Validator validator, dynamic data) {
+      final (error, _) = validator.tryValidate(data);
+      return List<Map<String, Object>>.from(error!.message['errors']);
+    }
+
+    List<String> fieldsOf(Validator validator, dynamic data) =>
+        [for (final item in errorsOf(validator, data)) item['field'] as String];
+
+    test('returns the list as given', () {
+      final validator = vine.compile(vine.array(vine.string()));
+      final data = ['a', 'b'];
+
+      expect(validator.validate(data), data);
+    });
+
+    test('reports the message, the rule and the path of an invalid element',
+        () {
+      final validator =
+          vine.compile(vine.array(vine.string(message: 'text only')));
+
+      expect(errorsOf(validator, ['a', 1]), [
+        {'message': 'text only', 'rule': 'string', 'field': '1.'}
+      ]);
+    });
+
+    test('rejects null at its index', () {
+      final validator = vine.compile(vine.array(vine.string()));
+
+      expect(fieldsOf(validator, ['a', null, 'b']), ['1.']);
+    });
+
+    test('reports an element whose index is 300', () {
+      final validator = vine.compile(vine.array(vine.string()));
+      final data = [for (var i = 0; i <= 300; i++) i == 300 ? 0 : 'x'];
+
+      expect(fieldsOf(validator, data), ['300.']);
+    });
+
+    test('puts the keys of the parent objects before the index', () {
+      final validator = vine.compile(vine.object({
+        'profile': vine.object({'tags': vine.array(vine.string())})
+      }));
+
+      final fields = fieldsOf(validator, {
+        'profile': {
+          'tags': ['a', 1, 2]
+        }
+      });
+
+      expect(fields, ['profile.1.tags', 'profile.2.tags']);
+    });
+
+    test('puts the index of the outer list before the index of the inner one',
+        () {
+      final validator = vine.compile(vine.array(vine.array(vine.string())));
+
+      final fields = fieldsOf(validator, [
+        ['a'],
+        ['b', 2, 'c', 3]
+      ]);
+
+      expect(fields, ['1.1.', '1.3.']);
+    });
+
+    test('reports the index of each call when a valid call comes between', () {
+      final validator = vine.compile(vine.array(vine.string()));
+
+      final first = fieldsOf(validator, ['a', 'b', 2]);
+      validator.validate(['a', 'b', 'c']);
+      final second = fieldsOf(validator, [0, 'b']);
+
+      expect([
+        first,
+        second
+      ], [
+        ['2.'],
+        ['0.']
+      ]);
+    });
+
+    test('reports only the list when a list rule fails', () {
+      final validator = vine.compile(vine.array(vine.string()).minLength(3));
+
+      final errors = errorsOf(validator, ['a', 1]);
+
+      expect(errors.map((item) => item['rule']), ['array.minLength']);
+    });
+
+    test('applies the rules of an element that has some', () {
+      final validator = vine.compile(vine.array(vine.string().minLength(2)));
+
+      final errors = errorsOf(validator, ['ab', 'c']);
+
+      expect(errors.map((item) => (item['rule'], item['field'])),
+          [('minLength', '1.')]);
+    });
+
+    test('accepts null when the element is nullable', () {
+      final validator = vine.compile(vine.array(vine.string().nullable()));
+      final data = ['a', null];
+
+      expect(validator.validate(data), data);
+    });
+  });
 }
