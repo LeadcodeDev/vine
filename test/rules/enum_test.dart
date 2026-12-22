@@ -104,7 +104,15 @@ void main() {
       expect(() => validator.validate({'value': 'value1'}), returnsNormally);
     });
 
-    // Note: invalid case omitted — library bug: 'requiredIfMissing' key missing from mappedErrors
+    test('is invalid when dependency is missing and value is null', () {
+      final validator = vine.compile(vine.object({
+        'field': vine.string().optional(),
+        'value': vine.enumerate(MyEnum.values).requiredIfMissing(['field']),
+      }));
+
+      expect(() => validator.validate({'value': null}),
+          throwsA(isA<VineValidationException>()));
+    });
   });
 
   group('VineEnum edge cases', () {

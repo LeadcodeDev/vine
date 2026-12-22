@@ -1450,7 +1450,7 @@ class SchemaCompiler {
   }
 
   static CompiledValidatorFn _compileHexColor(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['hexColor'] ?? 'Invalid hex color';
+    final msg = customMsg ?? mappedErrors['hexColor']!;
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value case String value when !value.isHexColor) {
         ctx.errorReporter.reportField('hexColor', field, msg);
