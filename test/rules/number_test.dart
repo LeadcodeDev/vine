@@ -747,4 +747,49 @@ void main() {
           throwsA(isA<VineValidationException>()));
     });
   });
+
+  group('VineNumber - values that are not finite', () {
+    final values = <String, dynamic>{
+      'the string NaN': 'NaN',
+      'the string Infinity': 'Infinity',
+      'the string -Infinity': '-Infinity',
+      'a string that overflows': '1e400',
+      'NaN': double.nan,
+      'infinity': double.infinity,
+      'negative infinity': double.negativeInfinity,
+    };
+
+    for (final MapEntry(key: label, :value) in values.entries) {
+      test('compiled validator rejects $label', () {
+        final validator = vine.compile(vine.object({'n': vine.number()}));
+
+        final (error, _) = validator.tryValidate({'n': value});
+
+        expect([for (final item in error!.message['errors']) item['rule']],
+            ['number']);
+      });
+
+      test('vine.validate rejects $label', () {
+        final schema = vine.object({'n': vine.number()});
+
+        expect(() => vine.validate({'n': value}, schema),
+            throwsA(isA<VineValidationException>()));
+      });
+    }
+
+    test('rejects NaN for a number with a range', () {
+      final validator =
+          vine.compile(vine.object({'n': vine.number().min(0).max(100)}));
+
+      final (error, _) = validator.tryValidate({'n': 'NaN'});
+
+      expect(error, isA<VineValidationException>());
+    });
+
+    test('still converts a string with an exponent', () {
+      final validator = vine.compile(vine.object({'n': vine.number()}));
+
+      expect(validator.validate({'n': '1e3'}), {'n': 1000.0});
+    });
+  });
 }
