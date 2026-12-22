@@ -308,6 +308,156 @@ void main() {
       expect(() => validator.validate(42), returnsNormally);
     });
   });
+
+  group('Object whose rules change no value', () {
+    final reporters = <String, VineErrorReporter Function(Map<String, String>)>{
+      'the default reporter': SimpleErrorReporter.new,
+      'a custom reporter': (errors) => _DelegatingReporter(),
+    };
+
+    final accepted = <String, (VineSchema, Map<String, dynamic>)>{
+      'plain strings': (
+        vine.object({'a': vine.string(), 'b': vine.string()}),
+        {'a': 'x', 'b': 'y'},
+      ),
+      'a string with a rule': (
+        vine.object({'a': vine.string(), 'b': vine.string().minLength(1)}),
+        {'a': 'x', 'b': 'y'},
+      ),
+      'an optional string': (
+        vine.object({'a': vine.string(), 'b': vine.string().optional()}),
+        {'a': 'x'},
+      ),
+      'a nested object': (
+        vine.object({
+          'a': vine.object({'b': vine.string()})
+        }),
+        {
+          'a': {'b': 'x'}
+        },
+      ),
+    };
+
+    final rejectedByFirstMember =
+        <String, (VineSchema, VineSchema, Map<String, dynamic>)>{
+      'a plain string is rejected': (
+        vine.object({'a': vine.string()}),
+        vine.object({'a': vine.number()}),
+        {'a': 1},
+      ),
+      'a string beside a ruled string is rejected': (
+        vine.object({'a': vine.string(), 'b': vine.string().minLength(1)}),
+        vine.object({'a': vine.number(), 'b': vine.string()}),
+        {'a': 1, 'b': 'x'},
+      ),
+      'a ruled string is rejected': (
+        vine.object({'a': vine.string(), 'b': vine.string().minLength(1)}),
+        vine.object({'a': vine.string(), 'b': vine.string()}),
+        {'a': 'x', 'b': ''},
+      ),
+      'a string beside an optional string is rejected': (
+        vine.object({'a': vine.string(), 'b': vine.string().optional()}),
+        vine.object({'a': vine.number()}),
+        {'a': 1},
+      ),
+      'an optional string is rejected': (
+        vine.object({'a': vine.string(), 'b': vine.string().optional()}),
+        vine.object({'a': vine.string(), 'b': vine.number()}),
+        {'a': 'x', 'b': 1},
+      ),
+      'a nullable string is rejected': (
+        vine.object({'a': vine.string(), 'b': vine.string().nullable()}),
+        vine.object({'a': vine.string(), 'b': vine.number()}),
+        {'a': 'x', 'b': 1},
+      ),
+      'a ruled string beside an optional string is rejected': (
+        vine.object({
+          'a': vine.string().optional(),
+          'b': vine.string().minLength(1),
+        }),
+        vine.object({'b': vine.string()}),
+        {'b': ''},
+      ),
+      'a nested value that is not an object is rejected': (
+        vine.object({
+          'a': vine.object({'b': vine.string()})
+        }),
+        vine.object({'a': vine.number()}),
+        {'a': 1},
+      ),
+      'a nested string is rejected': (
+        vine.object({
+          'a': vine.object({'b': vine.string()})
+        }),
+        vine.object({
+          'a': vine.object({'b': vine.number()})
+        }),
+        {
+          'a': {'b': 1}
+        },
+      ),
+      'a nested optional string is rejected': (
+        vine.object({
+          'a': vine.object({'b': vine.string().optional()})
+        }),
+        vine.object({
+          'a': vine.object({'b': vine.number()})
+        }),
+        {
+          'a': {'b': 1}
+        },
+      ),
+      'a nested nullable string is rejected': (
+        vine.object({
+          'a': vine.object({'b': vine.string().nullable()})
+        }),
+        vine.object({
+          'a': vine.object({'b': vine.number()})
+        }),
+        {
+          'a': {'b': 1}
+        },
+      ),
+      'a nested ruled string is rejected': (
+        vine.object({
+          'a': vine.object({'b': vine.string().minLength(1)})
+        }),
+        vine.object({
+          'a': vine.object({'b': vine.string()})
+        }),
+        {
+          'a': {'b': ''}
+        },
+      ),
+    };
+
+    for (final MapEntry(key: reporterName, value: reporter)
+        in reporters.entries) {
+      Validator compile(VineSchema schema) {
+        vine.errorReporter = reporter;
+        addTearDown(() => vine.errorReporter = SimpleErrorReporter.new);
+        return vine.compile(schema);
+      }
+
+      for (final MapEntry(key: shape, value: (schema, data))
+          in accepted.entries) {
+        test('returns $shape unchanged, with $reporterName', () {
+          expect(compile(schema).validate(data), data);
+        });
+      }
+
+      for (final MapEntry(key: cause, value: (first, second, data))
+          in rejectedByFirstMember.entries) {
+        test(
+            'a union tries its next member on the same value after $cause, '
+            'with $reporterName', () {
+          final validator = compile(vine.union([first, second]));
+
+          expect(validator.validate(data), data);
+        });
+      }
+    }
+  });
 }
 
 class _DelegatingReporter implements VineErrorReporter {

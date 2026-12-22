@@ -42,6 +42,7 @@ final class VineField implements VineFieldContext {
 
   VineField(this.name, this.value);
 
+  @pragma('vm:prefer-inline')
   void reset(String name, dynamic value) {
     this.name = name;
     this.value = value;

@@ -653,12 +653,9 @@ class SchemaCompiler {
               currentField.name = keys[i];
               currentField.value = v;
               reporter.reportField('string', currentField, inlineMsgs[i]!);
-              field.mutate(fv);
               return;
             }
           }
-
-          field.mutate(fv);
         };
       }
       // Fallback without reporter
@@ -676,12 +673,9 @@ class SchemaCompiler {
             currentField.value = v;
             ctx.errorReporter
                 .reportField('string', currentField, inlineMsgs[i]!);
-            field.mutate(fv);
             return;
           }
         }
-
-        field.mutate(fv);
       };
     }
 
@@ -704,7 +698,6 @@ class SchemaCompiler {
                   currentField.name = key;
                   currentField.value = v;
                   reporter.reportField('string', currentField, inlineMsgs[i]!);
-                  field.mutate(fv);
                   return;
                 }
               case _InlineKind.closureCall:
@@ -713,7 +706,6 @@ class SchemaCompiler {
                 currentField.canBeContinue = true;
                 compiledChildren[i](ctx, currentField);
                 if (reporter.hasError) {
-                  field.mutate(fv);
                   return;
                 }
               default:
@@ -722,13 +714,10 @@ class SchemaCompiler {
                 currentField.canBeContinue = true;
                 compiledChildren[i](ctx, currentField);
                 if (reporter.hasError) {
-                  field.mutate(fv);
                   return;
                 }
             }
           }
-
-          field.mutate(fv);
         };
       }
       return (VineValidationContext ctx, VineFieldContext field) {
@@ -749,7 +738,6 @@ class SchemaCompiler {
                 currentField.value = v;
                 ctx.errorReporter
                     .reportField('string', currentField, inlineMsgs[i]!);
-                field.mutate(fv);
                 return;
               }
             case _InlineKind.closureCall:
@@ -758,7 +746,6 @@ class SchemaCompiler {
               currentField.canBeContinue = true;
               compiledChildren[i](ctx, currentField);
               if (ctx.errorReporter.hasError) {
-                field.mutate(fv);
                 return;
               }
             default:
@@ -767,13 +754,10 @@ class SchemaCompiler {
               currentField.canBeContinue = true;
               compiledChildren[i](ctx, currentField);
               if (ctx.errorReporter.hasError) {
-                field.mutate(fv);
                 return;
               }
           }
         }
-
-        field.mutate(fv);
       };
     }
 
@@ -796,7 +780,6 @@ class SchemaCompiler {
                 currentField.name = key;
                 currentField.value = v;
                 reporter.reportField('string', currentField, inlineMsgs[i]!);
-                field.mutate(fv);
                 return;
               }
             case _InlineKind.optionalString:
@@ -808,7 +791,6 @@ class SchemaCompiler {
                 currentField.name = key;
                 currentField.value = raw;
                 reporter.reportField('string', currentField, inlineMsgs[i]!);
-                field.mutate(fv);
                 return;
               }
             case _InlineKind.nullableString:
@@ -821,7 +803,6 @@ class SchemaCompiler {
                 currentField.value =
                     (raw == null && !fv.containsKey(key)) ? _missingValue : raw;
                 reporter.reportField('string', currentField, inlineMsgs[i]!);
-                field.mutate(fv);
                 return;
               }
             case _InlineKind.closureCall:
@@ -832,13 +813,10 @@ class SchemaCompiler {
               currentField.canBeContinue = true;
               compiledChildren[i](ctx, currentField);
               if (reporter.hasError) {
-                field.mutate(fv);
                 return;
               }
           }
         }
-
-        field.mutate(fv);
       };
     }
 
@@ -860,7 +838,6 @@ class SchemaCompiler {
               currentField.value = v;
               ctx.errorReporter
                   .reportField('string', currentField, inlineMsgs[i]!);
-              field.mutate(fv);
               return;
             }
           case _InlineKind.optionalString:
@@ -873,7 +850,6 @@ class SchemaCompiler {
               currentField.value = raw;
               ctx.errorReporter
                   .reportField('string', currentField, inlineMsgs[i]!);
-              field.mutate(fv);
               return;
             }
           case _InlineKind.nullableString:
@@ -887,7 +863,6 @@ class SchemaCompiler {
                   (raw == null && !fv.containsKey(key)) ? _missingValue : raw;
               ctx.errorReporter
                   .reportField('string', currentField, inlineMsgs[i]!);
-              field.mutate(fv);
               return;
             }
           case _InlineKind.closureCall:
@@ -898,13 +873,10 @@ class SchemaCompiler {
             currentField.canBeContinue = true;
             compiledChildren[i](ctx, currentField);
             if (ctx.errorReporter.hasError) {
-              field.mutate(fv);
               return;
             }
         }
       }
-
-      field.mutate(fv);
     };
   }
 
@@ -1105,7 +1077,6 @@ class SchemaCompiler {
           compiledElement(ctx, currentField);
         }
         // Zero-copy: return input list directly (no element was mutated)
-        field.mutate(values);
         return;
       }
 
@@ -2045,7 +2016,6 @@ class SchemaCompiler {
         return;
       }
 
-      final parentKeysLength = field.customKeys.length;
       mapStack[0] = data;
 
       for (int i = 0; i < totalFields; i++) {
@@ -2059,8 +2029,6 @@ class SchemaCompiler {
             _setPathKeys(
                 currentField.customKeys, field.customKeys, fPrefixes[i]);
             er.reportField('object', currentField, fObjectMsgs[i]!);
-            _resizeKeys(field.customKeys, parentKeysLength);
-            field.mutate(data);
             return;
           }
           mapStack[depth + 1] = raw;
@@ -2078,8 +2046,6 @@ class SchemaCompiler {
               _setPathKeys(
                   currentField.customKeys, field.customKeys, fPrefixes[i]);
               er.reportField('string', currentField, fInlineMsgs[i]!);
-              _resizeKeys(field.customKeys, parentKeysLength);
-              field.mutate(data);
               return;
             }
           case _InlineKind.optionalString:
@@ -2093,8 +2059,6 @@ class SchemaCompiler {
               _setPathKeys(
                   currentField.customKeys, field.customKeys, fPrefixes[i]);
               er.reportField('string', currentField, fInlineMsgs[i]!);
-              _resizeKeys(field.customKeys, parentKeysLength);
-              field.mutate(data);
               return;
             }
           case _InlineKind.nullableString:
@@ -2109,8 +2073,6 @@ class SchemaCompiler {
               _setPathKeys(
                   currentField.customKeys, field.customKeys, fPrefixes[i]);
               er.reportField('string', currentField, fInlineMsgs[i]!);
-              _resizeKeys(field.customKeys, parentKeysLength);
-              field.mutate(data);
               return;
             }
           case _InlineKind.closureCall:
@@ -2127,15 +2089,10 @@ class SchemaCompiler {
             currentField.canBeContinue = true;
             fValidators[i]!(ctx, currentField);
             if (er.hasError) {
-              _resizeKeys(field.customKeys, parentKeysLength);
-              field.mutate(data);
               return;
             }
         }
       }
-
-      _resizeKeys(field.customKeys, parentKeysLength);
-      field.mutate(data);
     };
   }
 
