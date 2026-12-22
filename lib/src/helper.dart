@@ -1,13 +1,21 @@
+const _space = 0x20;
+const _at = 0x40;
+const _dot = 0x2E;
+
 bool isEmailSimd(String input) {
-  final atIndex = input.indexOf('@');
-  if (atIndex == -1 || atIndex == 0 || atIndex == input.length - 1) {
-    return false;
+  final length = input.length;
+  int atIndex = -1;
+  bool hasDotAfterAt = false;
+
+  for (int i = 0; i < length; i++) {
+    final codeUnit = input.codeUnitAt(i);
+    if (codeUnit == _space) return false;
+    if (atIndex == -1) {
+      if (codeUnit == _at) atIndex = i;
+    } else if (codeUnit == _dot) {
+      hasDotAfterAt = true;
+    }
   }
 
-  final domainPart = input.substring(atIndex + 1);
-  if (domainPart.isEmpty || !domainPart.contains('.')) {
-    return false;
-  }
-
-  return !input.contains(' ');
+  return atIndex > 0 && hasDotAfterAt;
 }
