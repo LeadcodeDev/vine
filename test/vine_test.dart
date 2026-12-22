@@ -46,6 +46,62 @@ void main() {
       expect(error, isA<VineValidationException>());
       expect(data, isNull);
     });
+
+    test('returns the errors validate would throw', () {
+      final validator = vine.compile(vine.object({'id': vine.string()}));
+
+      Map<String, dynamic>? thrown;
+      try {
+        validator.validate({'id': 1});
+      } on VineValidationException catch (exception) {
+        thrown = exception.message;
+      }
+      final (error, _) = validator.tryValidate({'id': 1});
+
+      expect(thrown, isNotNull);
+      expect(error!.message, thrown);
+    });
+
+    test('throws an exception that is not a validation error', () {
+      final validator = vine.compile(vine.object({
+        'a': vine.string().transform((ctx, field) => throw StateError('boom')),
+      }));
+
+      expect(() => validator.tryValidate({'a': 'x'}), throwsStateError);
+    });
+
+    test('returns a validation error thrown while validating', () {
+      final inner = vine.compile(vine.object({'x': vine.string()}));
+      final validator = vine.compile(vine.object({
+        'a': vine.any().transform((ctx, field) => inner.validate(field.value)),
+      }));
+
+      final (error, data) = validator.tryValidate({
+        'a': {'x': 1}
+      });
+
+      expect(error, isA<VineValidationException>());
+      expect(data, isNull);
+    });
+
+    test('throws what the reporter creates when it is not a validation error',
+        () {
+      vine.errorReporter = _FormatExceptionReporter.new;
+      addTearDown(() => vine.errorReporter = SimpleErrorReporter.new);
+      final validator = vine.compile(vine.object({'id': vine.string()}));
+
+      expect(() => validator.tryValidate({'id': 1}), throwsFormatException);
+    });
+
+    test('returns an Error created by the reporter with its stack trace', () {
+      vine.errorReporter = _ValidationErrorReporter.new;
+      addTearDown(() => vine.errorReporter = SimpleErrorReporter.new);
+      final validator = vine.compile(vine.object({'id': vine.string()}));
+
+      final (error, _) = validator.tryValidate({'id': 1});
+
+      expect((error as Error).stackTrace, isNotNull);
+    });
   });
 
   group('Validator.validate multiple times', () {
@@ -226,4 +282,33 @@ void main() {
       expect(() => validator.validate(42), returnsNormally);
     });
   });
+}
+
+class _FormatExceptionReporter extends SimpleErrorReporter {
+  _FormatExceptionReporter(super.errorMessages);
+
+  @override
+  Exception createError(Map<String, dynamic> message) =>
+      FormatException('invalid');
+}
+
+class _ValidationError extends Error implements VineValidationException {
+  @override
+  String code = 'E_VALIDATION_ERROR';
+
+  @override
+  final int statusCode = 422;
+
+  @override
+  final Map<String, dynamic> message;
+
+  _ValidationError(this.message);
+}
+
+class _ValidationErrorReporter extends SimpleErrorReporter {
+  _ValidationErrorReporter(super.errorMessages);
+
+  @override
+  Exception createError(Map<String, dynamic> message) =>
+      _ValidationError(message);
 }

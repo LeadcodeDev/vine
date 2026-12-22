@@ -140,7 +140,23 @@ final class Validator implements VineValidatorContract {
 
   (VineValidationException?, T?) tryValidate<T>(dynamic data) {
     try {
-      final result = validate(data);
+      reporter.clear();
+      _validatorContext.data = data;
+      _rootField.reset('', data);
+
+      _compiled(_validatorContext, _rootField);
+
+      if (reporter.hasError) {
+        final error =
+            reporter.createError({'errors': List.of(reporter.errors)});
+        final needsStackTrace = error is Error;
+        if (error is VineValidationException && !needsStackTrace) {
+          return (error, null);
+        }
+        throw error;
+      }
+
+      final result = _rootField.value;
       return (null, result);
     } on VineValidationException catch (exception) {
       return (exception, null);
