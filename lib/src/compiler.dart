@@ -409,6 +409,25 @@ class SchemaCompiler {
     if (keys.length != length) keys.length = length;
   }
 
+  @pragma('vm:prefer-inline')
+  static void _setPathKeys(
+      List<String> target, List<String> parentKeys, List<String> prefix) {
+    final parentLength = parentKeys.length;
+    final prefixLength = prefix.length;
+    if (target.length != parentLength + prefixLength) {
+      target.clear();
+      target.addAll(parentKeys);
+      target.addAll(prefix);
+      return;
+    }
+    for (int i = 0; i < parentLength; i++) {
+      target[i] = parentKeys[i];
+    }
+    for (int i = 0; i < prefixLength; i++) {
+      target[parentLength + i] = prefix[i];
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Helper: get rules from a leaf schema
   // ---------------------------------------------------------------------------
@@ -2024,11 +2043,8 @@ class SchemaCompiler {
           final raw = mapStack[depth][key];
           if (raw is! Map) {
             currentField.name = key;
-            _resizeKeys(currentField.customKeys, parentKeysLength);
-            final prefix = fPrefixes[i];
-            for (int p = 0; p < prefix.length; p++) {
-              currentField.customKeys.add(prefix[p]);
-            }
+            _setPathKeys(
+                currentField.customKeys, field.customKeys, fPrefixes[i]);
             er.reportField('object', currentField, fObjectMsgs[i]!);
             _resizeKeys(field.customKeys, parentKeysLength);
             field.mutate(data);
@@ -2046,11 +2062,8 @@ class SchemaCompiler {
             if (v is! String) {
               currentField.name = key;
               currentField.value = v;
-              _resizeKeys(currentField.customKeys, parentKeysLength);
-              final prefix = fPrefixes[i];
-              for (int p = 0; p < prefix.length; p++) {
-                currentField.customKeys.add(prefix[p]);
-              }
+              _setPathKeys(
+                  currentField.customKeys, field.customKeys, fPrefixes[i]);
               er.reportField('string', currentField, fInlineMsgs[i]!);
               _resizeKeys(field.customKeys, parentKeysLength);
               field.mutate(data);
@@ -2064,11 +2077,8 @@ class SchemaCompiler {
             if (raw is! String) {
               currentField.name = key;
               currentField.value = raw;
-              _resizeKeys(currentField.customKeys, parentKeysLength);
-              final prefix = fPrefixes[i];
-              for (int p = 0; p < prefix.length; p++) {
-                currentField.customKeys.add(prefix[p]);
-              }
+              _setPathKeys(
+                  currentField.customKeys, field.customKeys, fPrefixes[i]);
               er.reportField('string', currentField, fInlineMsgs[i]!);
               _resizeKeys(field.customKeys, parentKeysLength);
               field.mutate(data);
@@ -2083,11 +2093,8 @@ class SchemaCompiler {
               currentField.name = key;
               currentField.value =
                   (raw == null && !map.containsKey(key)) ? _missingValue : raw;
-              _resizeKeys(currentField.customKeys, parentKeysLength);
-              final prefix = fPrefixes[i];
-              for (int p = 0; p < prefix.length; p++) {
-                currentField.customKeys.add(prefix[p]);
-              }
+              _setPathKeys(
+                  currentField.customKeys, field.customKeys, fPrefixes[i]);
               er.reportField('string', currentField, fInlineMsgs[i]!);
               _resizeKeys(field.customKeys, parentKeysLength);
               field.mutate(data);
@@ -2102,11 +2109,8 @@ class SchemaCompiler {
             } else {
               currentField.value = map[key] ?? _missingValue;
             }
-            _resizeKeys(currentField.customKeys, parentKeysLength);
-            final prefix = fPrefixes[i];
-            for (int p = 0; p < prefix.length; p++) {
-              currentField.customKeys.add(prefix[p]);
-            }
+            _setPathKeys(
+                currentField.customKeys, field.customKeys, fPrefixes[i]);
             currentField.canBeContinue = true;
             fValidators[i]!(ctx, currentField);
             if (er.hasError) {
