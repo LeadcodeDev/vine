@@ -255,7 +255,8 @@ final class VineConfirmedRule implements VineRule {
   void handle(VineValidationContext ctx, VineFieldContext field) {
     final confirmedKey =
         targetField ?? '${VineField.labelOf(field)}_confirmation';
-    final hasKey = ctx.data.containsKey(confirmedKey);
+    final siblings = ctx.getFieldContext(field.customKeys);
+    final hasKey = siblings.containsKey(confirmedKey);
 
     if (!hasKey) {
       final error = ctx.errorReporter
@@ -263,15 +264,15 @@ final class VineConfirmedRule implements VineRule {
       ctx.errorReporter.reportField('missingProperty', field, error);
     }
 
-    final currentValue = ctx.data[confirmedKey];
+    final currentValue = siblings[confirmedKey];
     if ((field.value as String) != currentValue) {
       final error = ctx.errorReporter
           .format('confirmed', field, message, {'attemptedName': confirmedKey});
       ctx.errorReporter.reportField('confirmed', field, error);
     }
 
-    if (!include) {
-      ctx.data.remove(confirmedKey);
+    if (!include && hasKey) {
+      siblings.remove(confirmedKey);
     }
   }
 }
