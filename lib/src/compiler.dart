@@ -81,22 +81,12 @@ class SchemaCompiler {
       (i) => _compileSchema(schemas[i], reporter),
       growable: false,
     );
-    // Pre-compute child types for customKeys handling (mirrors VineObjectRule behavior)
-    // 0 = normal, 1 = VineArray, 2 = VineObject
-    final childTypes = List<int>.generate(length, (i) {
+    final childIsRequiredObject = List<bool>.generate(length, (i) {
       final s = schemas[i];
-      if (s is VineArraySchema) return 1;
-      if (s is VineObjectSchema) return 2;
-      return 0;
+      return s is VineObjectSchema && !s.isOptional;
     }, growable: false);
-
-    final childIsOptional = List<bool>.generate(length, (i) {
-      final s = schemas[i];
-      return s is VineObjectSchema && s.isOptional;
-    }, growable: false);
-
-    // Check if any child has a non-zero type (needs customKeys handling)
-    final hasComplexChildren = childTypes.any((t) => t != 0);
+    final hasComplexChildren =
+        schemas.any((s) => s is VineObjectSchema || s is VineArraySchema);
 
     // Find object rule for custom message
     final objectRule = schema.rules.whereType<VineObjectRule>().firstOrNull;
@@ -202,7 +192,7 @@ class SchemaCompiler {
             final inlineMsgs = List<String?>.generate(
                 length, (i) => _getInlineMsg(schemas[i]),
                 growable: false);
-            shape?.ignoresPathWhenValueIsMap = true;
+            shape?.isFlatAndPure = true;
             return _compileMonomorphicFlatPure(
                 keys,
                 compiledChildren,
@@ -226,27 +216,34 @@ class SchemaCompiler {
           return;
         }
 
-        final resultMap = Map<String, dynamic>.of(templateMap);
-        final parentKeys = field.customKeys;
+        final reusable = _isReusable(fieldValue, length);
+        var copy = reusable ? null : Map<String, dynamic>.of(templateMap);
+        int knownKeys = 0;
 
         for (int i = 0; i < length; i++) {
           final key = keys[i];
-          final raw = fieldValue[key];
+          final raw = _read(fieldValue, key);
+          if (!identical(raw, _missingValue)) knownKeys++;
           currentField.name = key;
-          currentField.value = (raw == null && !fieldValue.containsKey(key))
-              ? _missingValue
-              : raw;
+          currentField.value = raw;
           currentField.canBeContinue = true;
-
-          _copyKeys(currentField.customKeys, parentKeys);
+          currentField.enter(field);
 
           compiledChildren[i](ctx, currentField);
-          _store(resultMap, key, currentField.value);
+          final value = currentField.value;
+          if (copy != null) {
+            _store(copy, key, value);
+          } else if (!identical(value, raw)) {
+            copy = _copyWithChange(fieldValue, key, value);
+          }
 
           if (ctx.errorReporter.hasError) break;
         }
 
-        field.mutate(resultMap);
+        if (reusable && fieldValue.length != knownKeys) {
+          copy = _copyKnownKeys(copy ?? fieldValue, templateMap, keys);
+        }
+        if (copy != null) field.mutate(copy);
       };
     }
 
@@ -254,23 +251,10 @@ class SchemaCompiler {
     if (!hasPrepended && !hasGroups && !hasTransforms) {
       // Check if recursively pure (all children at all levels are non-mutating)
       if (schemas.every(_isRecursivelyPure)) {
-        // Try flattening nested pure objects into a single closure
-        if (!childTypes.contains(1)) {
-          final flatFields = _flattenPureObject(schema, 0, const []);
-          if (flatFields != null) {
-            return _compileFlattenedPure(flatFields, objectMsg, reporter);
-          }
+        final flatFields = _flattenPureObject(schema);
+        if (flatFields != null) {
+          return _compileFlattenedPure(flatFields, objectMsg, reporter);
         }
-        final semiFastChildNeedsSafeNull = List<bool>.generate(length, (i) {
-          if (schemas[i] is VineObjectSchema || schemas[i] is VineArraySchema) {
-            return true;
-          }
-          final rules = _getRulesFromLeafSchema(schemas[i]);
-          return rules
-              .any((r) => r is VineNullableRule || r is VineOptionalRule);
-        }, growable: false);
-        return _compileSemiFastPure(keys, compiledChildren, childTypes, length,
-            objectMsg, semiFastChildNeedsSafeNull);
       }
 
       final templateMap = <String, dynamic>{for (final k in keys) k: null};
@@ -282,40 +266,40 @@ class SchemaCompiler {
           return;
         }
 
-        final resultMap = Map<String, dynamic>.of(templateMap);
-        final parentKeysLength = field.customKeys.length;
+        final reusable = _isReusable(fieldValue, length);
+        var copy = reusable ? null : Map<String, dynamic>.of(templateMap);
+        int knownKeys = 0;
 
         for (int i = 0; i < length; i++) {
           final key = keys[i];
-          final raw = fieldValue[key];
+          final raw = _read(fieldValue, key);
+          if (!identical(raw, _missingValue)) knownKeys++;
           currentField.name = key;
-          currentField.value = (raw == null && !fieldValue.containsKey(key))
-              ? _missingValue
-              : raw;
+          currentField.value = raw;
           currentField.canBeContinue = true;
-          _copyKeys(currentField.customKeys, field.customKeys);
-
-          final childType = childTypes[i];
-          if (childType == 1) {
-            field.customKeys.add(key);
-          } else if (childType == 2) {
-            currentField.customKeys.add(key);
-            field.customKeys.add(key);
-          }
+          currentField.enter(field);
 
           compiledChildren[i](ctx, currentField);
-          _store(resultMap, key, currentField.value);
+          final value = currentField.value;
+          if (copy != null) {
+            _store(copy, key, value);
+          } else if (!identical(value, raw)) {
+            copy = _copyWithChange(fieldValue, key, value);
+          }
 
           if (ctx.errorReporter.hasError) break;
         }
 
-        _resizeKeys(field.customKeys, parentKeysLength);
-        field.mutate(resultMap);
+        if (reusable && fieldValue.length != knownKeys) {
+          copy = _copyKnownKeys(copy ?? fieldValue, templateMap, keys);
+        }
+        if (copy != null) field.mutate(copy);
       };
     }
 
     // Generic path: with prepended rules, groups, or transforms
     final genericTemplateMap = <String, dynamic>{for (final k in keys) k: null};
+    final alwaysCopies = hasGroups || hasTransforms;
 
     return (VineValidationContext ctx, VineFieldContext field) {
       // Run prepended rules (nullable, optional, requiredIf*)
@@ -332,39 +316,39 @@ class SchemaCompiler {
         return;
       }
 
-      final resultMap = Map<String, dynamic>.of(genericTemplateMap);
-      final parentKeysLength = field.customKeys.length;
+      final reusable = !alwaysCopies && _isReusable(fieldValue, length);
+      var copy = reusable ? null : Map<String, dynamic>.of(genericTemplateMap);
+      int knownKeys = 0;
 
       for (int i = 0; i < length; i++) {
         final key = keys[i];
-        final raw = fieldValue[key];
+        final raw = _read(fieldValue, key);
+        if (!identical(raw, _missingValue)) knownKeys++;
         currentField.name = key;
-        currentField.value =
-            (raw == null && !fieldValue.containsKey(key)) ? _missingValue : raw;
+        currentField.value = raw;
         currentField.canBeContinue = true;
         currentField.isUnion = false;
-        _copyKeys(currentField.customKeys, field.customKeys);
+        currentField.enter(field);
 
-        final childType = childTypes[i];
-        if (childType == 1) {
-          // VineArray: add key to parent customKeys
-          field.customKeys.add(key);
-        } else if (childType == 2) {
-          // VineObject: add key to both currentField and parent customKeys
-          if (!childIsOptional[i] && !fieldValue.containsKey(key)) {
-            ctx.errorReporter.reportField('object', field, objectMsg);
-          }
-          currentField.customKeys.add(key);
-          field.customKeys.add(key);
+        if (childIsRequiredObject[i] && !fieldValue.containsKey(key)) {
+          ctx.errorReporter.reportField('object', field, objectMsg);
         }
 
         compiledChildren[i](ctx, currentField);
-        _store(resultMap, key, currentField.value);
+        final value = currentField.value;
+        if (copy != null) {
+          _store(copy, key, value);
+        } else if (!identical(value, raw)) {
+          copy = _copyWithChange(fieldValue, key, value);
+        }
 
         if (ctx.errorReporter.hasError) break;
       }
 
-      _resizeKeys(field.customKeys, parentKeysLength);
+      if (reusable && fieldValue.length != knownKeys) {
+        copy = _copyKnownKeys(copy ?? fieldValue, genericTemplateMap, keys);
+      }
+      if (copy == null) return;
 
       // Run compiled group rules
       for (int g = 0; g < compiledGroups.length; g++) {
@@ -381,10 +365,10 @@ class SchemaCompiler {
                 : raw;
             currentField.canBeContinue = true;
             currentField.isUnion = false;
-            _copyKeys(currentField.customKeys, field.customKeys);
+            currentField.enter(field);
 
             groupChildren[j](ctx, currentField);
-            _store(resultMap, key, currentField.value);
+            _store(copy, key, currentField.value);
 
             if (ctx.errorReporter.hasError) {
               break;
@@ -395,7 +379,7 @@ class SchemaCompiler {
         }
       }
 
-      field.mutate(resultMap);
+      field.mutate(copy);
 
       // Run transform rules
       for (int t = 0; t < transformRules.length; t++) {
@@ -406,48 +390,37 @@ class SchemaCompiler {
 
   static final _missingValue = MissingValue();
 
+  @pragma('vm:prefer-inline')
+  static dynamic _read(Map source, String key) {
+    final value = source[key];
+    return value == null && !source.containsKey(key) ? _missingValue : value;
+  }
+
+  @pragma('vm:prefer-inline')
+  static bool _isReusable(Map source, int knownKeys) =>
+      source.length <= knownKeys && source is Map<String, dynamic>;
+
+  static Map<String, dynamic> _copyWithChange(
+      Map source, String key, dynamic value) {
+    final copy = Map<String, dynamic>.of(source as Map<String, dynamic>);
+    _store(copy, key, value);
+    return copy;
+  }
+
+  static Map<String, dynamic> _copyKnownKeys(
+      Map source, Map<String, dynamic> template, List<String> keys) {
+    final copy = Map<String, dynamic>.of(template);
+    for (final key in keys) {
+      _store(copy, key, _read(source, key));
+    }
+    return copy;
+  }
+
   static void _store(Map<String, dynamic> map, String key, dynamic value) {
     if (value is MissingValue) {
       map.remove(key);
     } else {
       map[key] = value;
-    }
-  }
-
-  @pragma('vm:prefer-inline')
-  static void _copyKeys(List<String> target, List<String> source) {
-    final length = source.length;
-    if (target.length != length) {
-      target.clear();
-      target.addAll(source);
-      return;
-    }
-    for (int i = 0; i < length; i++) {
-      target[i] = source[i];
-    }
-  }
-
-  @pragma('vm:prefer-inline')
-  static void _resizeKeys(List<String> keys, int length) {
-    if (keys.length != length) keys.length = length;
-  }
-
-  @pragma('vm:prefer-inline')
-  static void _setPathKeys(
-      List<String> target, List<String> parentKeys, List<String> prefix) {
-    final parentLength = parentKeys.length;
-    final prefixLength = prefix.length;
-    if (target.length != parentLength + prefixLength) {
-      target.clear();
-      target.addAll(parentKeys);
-      target.addAll(prefix);
-      return;
-    }
-    for (int i = 0; i < parentLength; i++) {
-      target[i] = parentKeys[i];
-    }
-    for (int i = 0; i < prefixLength; i++) {
-      target[parentLength + i] = prefix[i];
     }
   }
 
@@ -546,71 +519,6 @@ class SchemaCompiler {
   }
 
   // ---------------------------------------------------------------------------
-  // Semi-fast pure: zero-copy for objects with complex children (all pure)
-  // ---------------------------------------------------------------------------
-  static CompiledValidatorFn _compileSemiFastPure(
-    List<String> keys,
-    List<CompiledValidatorFn> compiledChildren,
-    List<int> childTypes,
-    int length,
-    String objectMsg,
-    List<bool> childNeedsSafeNull,
-  ) {
-    final currentField = VineField('', null);
-
-    return (VineValidationContext ctx, VineFieldContext field) {
-      final fieldValue = field.value;
-      if (fieldValue is! Map) {
-        ctx.errorReporter.reportField('object', field, objectMsg);
-        return;
-      }
-
-      final parentKeysLength = field.customKeys.length;
-
-      for (int i = 0; i < length; i++) {
-        final key = keys[i];
-        currentField.name = key;
-        if (childNeedsSafeNull[i]) {
-          final raw = fieldValue[key];
-          currentField.value = (raw == null && !fieldValue.containsKey(key))
-              ? _missingValue
-              : raw;
-        } else {
-          currentField.value = fieldValue[key] ?? _missingValue;
-        }
-        currentField.canBeContinue = true;
-
-        final childType = childTypes[i];
-        if (childType == 0) {
-          // Leaf child: just clear (no parent keys to copy for error path)
-          currentField.customKeys.clear();
-          if (parentKeysLength > 0) {
-            currentField.customKeys.addAll(field.customKeys);
-          }
-        } else {
-          currentField.customKeys.clear();
-          currentField.customKeys.addAll(field.customKeys);
-          if (childType == 2) {
-            currentField.customKeys.add(key);
-            field.customKeys.add(key);
-          }
-        }
-
-        compiledChildren[i](ctx, currentField);
-
-        if (ctx.errorReporter.hasError) {
-          field.customKeys.length = parentKeysLength;
-          field.mutate(fieldValue);
-          return;
-        }
-      }
-
-      field.customKeys.length = parentKeysLength;
-      field.mutate(fieldValue);
-    };
-  }
-
-  // ---------------------------------------------------------------------------
   // Monomorphic flat object compilation — zero-copy (pure children)
   // When no child rule mutates values, return the input map directly.
   // ---------------------------------------------------------------------------
@@ -677,6 +585,7 @@ class SchemaCompiler {
           for (int i = 0; i < length; i++) {
             final v = fv[keys[i]] ?? _missingValue;
             if (v is! String) {
+              currentField.enter(field);
               currentField.name = keys[i];
               currentField.value = v;
               reporter.reportField('string', currentField, inlineMsgs[i]!);
@@ -696,6 +605,7 @@ class SchemaCompiler {
         for (int i = 0; i < length; i++) {
           final v = fv[keys[i]] ?? _missingValue;
           if (v is! String) {
+            currentField.enter(field);
             currentField.name = keys[i];
             currentField.value = v;
             ctx.errorReporter
@@ -715,6 +625,7 @@ class SchemaCompiler {
             return;
           }
 
+          currentField.enter(field);
           for (int i = 0; i < length; i++) {
             final key = keys[i];
             final v = fv[key] ?? _missingValue;
@@ -754,6 +665,7 @@ class SchemaCompiler {
           return;
         }
 
+        currentField.enter(field);
         for (int i = 0; i < length; i++) {
           final key = keys[i];
           final v = fv[key] ?? _missingValue;
@@ -797,6 +709,7 @@ class SchemaCompiler {
           return;
         }
 
+        currentField.enter(field);
         for (int i = 0; i < length; i++) {
           final key = keys[i];
 
@@ -854,6 +767,7 @@ class SchemaCompiler {
         return;
       }
 
+      currentField.enter(field);
       for (int i = 0; i < length; i++) {
         final key = keys[i];
 
@@ -932,23 +846,34 @@ class SchemaCompiler {
           return;
         }
 
-        final resultMap = Map<String, dynamic>.of(templateMap);
+        final reusable = _isReusable(fv, length);
+        var copy = reusable ? null : Map<String, dynamic>.of(templateMap);
+        int knownKeys = 0;
 
         for (int i = 0; i < length; i++) {
           final key = keys[i];
+          final raw = fv[key] ?? _missingValue;
+          if (!identical(raw, _missingValue)) knownKeys++;
           currentField.name = key;
-          currentField.value = fv[key] ?? _missingValue;
+          currentField.value = raw;
           currentField.canBeContinue = true;
+          currentField.enter(field);
 
           compiledChildren[i](ctx, currentField);
-          _store(resultMap, key, currentField.value);
-
-          if (ctx.errorReporter.hasError) {
-            break;
+          final value = currentField.value;
+          if (copy != null) {
+            _store(copy, key, value);
+          } else if (!identical(value, raw) || identical(raw, _missingValue)) {
+            copy = _copyWithChange(fv, key, value);
           }
+
+          if (ctx.errorReporter.hasError) return;
         }
 
-        field.mutate(resultMap);
+        if (reusable && fv.length != knownKeys) {
+          copy = _copyKnownKeys(copy ?? fv, templateMap, keys);
+        }
+        if (copy != null) field.mutate(copy);
       };
     }
 
@@ -960,25 +885,34 @@ class SchemaCompiler {
         return;
       }
 
-      final resultMap = Map<String, dynamic>.of(templateMap);
+      final reusable = _isReusable(fv, length);
+      var copy = reusable ? null : Map<String, dynamic>.of(templateMap);
+      int knownKeys = 0;
 
       for (int i = 0; i < length; i++) {
         final key = keys[i];
-        final raw = fv[key];
+        final raw = _read(fv, key);
+        if (!identical(raw, _missingValue)) knownKeys++;
         currentField.name = key;
-        currentField.value =
-            (raw == null && !fv.containsKey(key)) ? _missingValue : raw;
+        currentField.value = raw;
         currentField.canBeContinue = true;
+        currentField.enter(field);
 
         compiledChildren[i](ctx, currentField);
-        _store(resultMap, key, currentField.value);
-
-        if (ctx.errorReporter.hasError) {
-          break;
+        final value = currentField.value;
+        if (copy != null) {
+          _store(copy, key, value);
+        } else if (!identical(value, raw)) {
+          copy = _copyWithChange(fv, key, value);
         }
+
+        if (ctx.errorReporter.hasError) return;
       }
 
-      field.mutate(resultMap);
+      if (reusable && fv.length != knownKeys) {
+        copy = _copyKnownKeys(copy ?? fv, templateMap, keys);
+      }
+      if (copy != null) field.mutate(copy);
     };
   }
 
@@ -1008,7 +942,7 @@ class SchemaCompiler {
         return _compileArrayOfPlainStrings(
             compiledElement, additionalRules, arrayErrorMsg);
       }
-      if (elementShape.ignoresPathWhenValueIsMap) {
+      if (elementShape.isFlatAndPure) {
         return _compileArrayOfFlatPureObjects(
             compiledElement, additionalRules, arrayErrorMsg);
       }
@@ -1029,38 +963,24 @@ class SchemaCompiler {
       }
 
       if (field.value case List values) {
-        final result = List<dynamic>.filled(values.length, null);
-        final parentKeys = field.customKeys;
-        final baseLength = parentKeys.length;
-        final elementKeys = currentField.customKeys;
-        if (elementKeys.length == baseLength + 1) {
-          for (int k = 0; k < baseLength; k++) {
-            elementKeys[k] = parentKeys[k];
-          }
-        } else {
-          elementKeys.clear();
-          elementKeys.addAll(parentKeys);
-        }
-
+        List<dynamic>? copy;
         for (int i = 0; i < values.length; i++) {
-          currentField.name = field.name;
-          currentField.value = values[i];
+          currentField.moveToIndex(i);
+          final raw = values[i];
+          currentField.value = raw;
           currentField.canBeContinue = true;
           currentField.isUnion = false;
-          final keys = currentField.customKeys;
-          final keysLength = keys.length;
-          if (keysLength > baseLength) {
-            if (keysLength != baseLength + 1) keys.length = baseLength + 1;
-            keys[baseLength] = _indexToString(i);
-          } else {
-            keys.length = baseLength;
-            keys.add(_indexToString(i));
-          }
+          currentField.enter(field);
 
           compiledElement(ctx, currentField);
-          result[i] = currentField.value;
+          final value = currentField.value;
+          if (copy != null) {
+            copy[i] = value;
+          } else if (!identical(value, raw)) {
+            copy = List<dynamic>.of(values, growable: false)..[i] = value;
+          }
         }
-        field.mutate(result);
+        if (copy != null) field.mutate(copy);
         return;
       }
 
@@ -1087,31 +1007,11 @@ class SchemaCompiler {
       }
 
       if (field.value case List values) {
-        final parentKeys = field.customKeys;
-        final baseLength = parentKeys.length;
-        final elementKeys = currentField.customKeys;
-        if (elementKeys.length == baseLength + 1) {
-          for (int k = 0; k < baseLength; k++) {
-            elementKeys[k] = parentKeys[k];
-          }
-        } else {
-          elementKeys.clear();
-          elementKeys.addAll(parentKeys);
-        }
-
         for (int i = 0; i < values.length; i++) {
-          currentField.name = field.name;
+          currentField.moveToIndex(i);
           currentField.value = values[i];
           currentField.canBeContinue = true;
-          final keys = currentField.customKeys;
-          final keysLength = keys.length;
-          if (keysLength > baseLength) {
-            if (keysLength != baseLength + 1) keys.length = baseLength + 1;
-            keys[baseLength] = _indexToString(i);
-          } else {
-            keys.length = baseLength;
-            keys.add(_indexToString(i));
-          }
+          currentField.enter(field);
 
           compiledElement(ctx, currentField);
         }
@@ -1148,7 +1048,8 @@ class SchemaCompiler {
         final value = values[i];
         if (value is String) continue;
 
-        _setElementPath(currentField, field, i);
+        currentField.enter(field);
+        currentField.moveToIndex(i);
         currentField.value = value;
         compiledElement(ctx, currentField);
       }
@@ -1176,32 +1077,13 @@ class SchemaCompiler {
         return;
       }
 
+      currentField.enter(field);
       for (int i = 0; i < values.length; i++) {
-        final value = values[i];
-        if (value is! Map) _setElementPath(currentField, field, i);
-        currentField.value = value;
+        currentField.moveToIndex(i);
+        currentField.value = values[i];
         compiledElement(ctx, currentField);
       }
     };
-  }
-
-  @pragma('vm:prefer-inline')
-  static void _setElementPath(
-      VineField element, VineFieldContext array, int index) {
-    final parentKeys = array.customKeys;
-    final baseLength = parentKeys.length;
-    final keys = element.customKeys;
-    if (keys.length == baseLength + 1) {
-      for (int k = 0; k < baseLength; k++) {
-        keys[k] = parentKeys[k];
-      }
-      keys[baseLength] = _indexToString(index);
-    } else {
-      keys.clear();
-      keys.addAll(parentKeys);
-      keys.add(_indexToString(index));
-    }
-    element.name = array.name;
   }
 
   // ---------------------------------------------------------------------------
@@ -1248,8 +1130,9 @@ class SchemaCompiler {
         if (ctx.errorReporter.errorCount > errorsBefore) return;
       }
 
-      field.customKeys.add(field.name);
-      final currentField = VineField(field.name, field.value);
+      final currentField = field is VineField
+          ? VineField.sameLocation(field)
+          : VineField(field.name, field.value);
       currentField.isUnion = true;
 
       int failCount = 0;
@@ -1272,7 +1155,7 @@ class SchemaCompiler {
         final error = ctx.errorReporter.format('union', field, null, {
           'types': schemaTypes,
         });
-        ctx.errorReporter.report('union', field.customKeys, error);
+        ctx.errorReporter.reportField('union', field, error);
       } else {
         field.mutate(currentField.value);
 
@@ -1751,7 +1634,8 @@ class SchemaCompiler {
   static CompiledValidatorFn _compileConfirmed(
       String? targetField, bool include, String? customMsg) {
     return (VineValidationContext ctx, VineFieldContext field) {
-      final confirmedKey = targetField ?? '${field.name}_confirmation';
+      final confirmedKey =
+          targetField ?? '${VineField.labelOf(field)}_confirmation';
       final hasKey = ctx.data.containsKey(confirmedKey);
 
       if (!hasKey) {
@@ -2158,6 +2042,8 @@ class SchemaCompiler {
     final int totalFields = fields.length;
     final maxDepth = fields.fold<int>(0, (m, f) => f.depth > m ? f.depth : m);
     final mapStack = List<Map>.filled(maxDepth + 2, const {});
+    final fieldStack =
+        List<VineFieldContext>.filled(maxDepth + 2, currentField);
 
     // Pre-extract into parallel arrays for cache-friendly iteration
     final fKeys = List<String>.generate(totalFields, (i) => fields[i].key,
@@ -2176,8 +2062,8 @@ class SchemaCompiler {
     final fObjectMsgs = List<String?>.generate(
         totalFields, (i) => fields[i].objectMsg,
         growable: false);
-    final fPrefixes = List<List<String>>.generate(
-        totalFields, (i) => fields[i].errorPrefix,
+    final fObjectFields = List<VineField?>.generate(totalFields,
+        (i) => fields[i].isObjectCheck ? VineField(fields[i].key, null) : null,
         growable: false);
     final fInlineKinds = List<_InlineKind>.generate(
         totalFields, (i) => fields[i].inlineKind,
@@ -2201,6 +2087,7 @@ class SchemaCompiler {
       }
 
       mapStack[0] = data;
+      fieldStack[0] = field;
 
       for (int i = 0; i < totalFields; i++) {
         final depth = fDepths[i];
@@ -2217,12 +2104,12 @@ class SchemaCompiler {
               continue;
             }
             currentField.name = key;
-            _setPathKeys(
-                currentField.customKeys, field.customKeys, fPrefixes[i]);
+            currentField.enter(fieldStack[depth]);
             er.reportField('object', currentField, fObjectMsgs[i]!);
             return;
           }
           mapStack[depth + 1] = raw;
+          fieldStack[depth + 1] = fObjectFields[i]!..enter(fieldStack[depth]);
           continue;
         }
 
@@ -2234,8 +2121,7 @@ class SchemaCompiler {
             if (v is! String) {
               currentField.name = key;
               currentField.value = v;
-              _setPathKeys(
-                  currentField.customKeys, field.customKeys, fPrefixes[i]);
+              currentField.enter(fieldStack[depth]);
               er.reportField('string', currentField, fInlineMsgs[i]!);
               return;
             }
@@ -2247,8 +2133,7 @@ class SchemaCompiler {
             if (raw is! String) {
               currentField.name = key;
               currentField.value = raw;
-              _setPathKeys(
-                  currentField.customKeys, field.customKeys, fPrefixes[i]);
+              currentField.enter(fieldStack[depth]);
               er.reportField('string', currentField, fInlineMsgs[i]!);
               return;
             }
@@ -2261,8 +2146,7 @@ class SchemaCompiler {
               currentField.name = key;
               currentField.value =
                   (raw == null && !map.containsKey(key)) ? _missingValue : raw;
-              _setPathKeys(
-                  currentField.customKeys, field.customKeys, fPrefixes[i]);
+              currentField.enter(fieldStack[depth]);
               er.reportField('string', currentField, fInlineMsgs[i]!);
               return;
             }
@@ -2275,8 +2159,7 @@ class SchemaCompiler {
             } else {
               currentField.value = map[key] ?? _missingValue;
             }
-            _setPathKeys(
-                currentField.customKeys, field.customKeys, fPrefixes[i]);
+            currentField.enter(fieldStack[depth]);
             currentField.canBeContinue = true;
             fValidators[i]!(ctx, currentField);
             if (er.hasError) {
@@ -2288,10 +2171,9 @@ class SchemaCompiler {
   }
 
   static List<_FlatField>? _flattenPureObject(
-    VineObjectSchema schema,
-    int depth,
-    List<String> parentErrorPrefix,
-  ) {
+    VineObjectSchema schema, [
+    int depth = 0,
+  ]) {
     final result = <_FlatField>[];
     for (final entry in schema.properties.entries) {
       final key = entry.key;
@@ -2302,16 +2184,11 @@ class SchemaCompiler {
 
         final objectRule = child.rules.whereType<VineObjectRule>().firstOrNull;
         final objectMsg = objectRule?.message ?? mappedErrors['object']!;
-        final innerPrefix = [...parentErrorPrefix, key];
-        final nested = _flattenPureObject(child, depth + 1, innerPrefix);
+        final nested = _flattenPureObject(child, depth + 1);
         if (nested == null) return null;
 
         result.add(_FlatField.objectCheck(
-            key,
-            depth,
-            objectMsg,
-            List.of(parentErrorPrefix),
-            child.isOptional ? nested.length : null));
+            key, depth, objectMsg, child.isOptional ? nested.length : null));
         result.addAll(nested);
       } else if (child is VineArraySchema ||
           child is VineUnionSchema ||
@@ -2324,25 +2201,16 @@ class SchemaCompiler {
         final compiledChild = _compileRules(rules);
         final inlineKind = _getInlineKind(child);
         final inlineMsg = _getInlineMsg(child);
-        result.add(_FlatField.leaf(key, depth, compiledChild, needsSafeNull,
-            List.of(parentErrorPrefix), inlineKind, inlineMsg));
+        result.add(_FlatField.leaf(
+            key, depth, compiledChild, needsSafeNull, inlineKind, inlineMsg));
       }
     }
     return result;
   }
-
-  // ---------------------------------------------------------------------------
-  // Array index cache (shared with array_rule.dart pattern)
-  // ---------------------------------------------------------------------------
-  static const _maxCachedIndex = 256;
-  static final _indexStrings =
-      List.generate(_maxCachedIndex, (i) => i.toString());
-  static String _indexToString(int i) =>
-      i < _maxCachedIndex ? _indexStrings[i] : i.toString();
 }
 
 class _ObjectShape {
-  bool ignoresPathWhenValueIsMap = false;
+  bool isFlatAndPure = false;
 }
 
 class _ChainType {
@@ -2396,19 +2264,18 @@ class _FlatField {
   final bool needsSafeNull;
   final bool isObjectCheck;
   final String? objectMsg;
-  final List<String> errorPrefix;
   final _InlineKind inlineKind;
   final String? inlineMsg;
   final int? fieldsToSkipWhenMissing;
 
   _FlatField.leaf(this.key, this.depth, this.validator, this.needsSafeNull,
-      this.errorPrefix, this.inlineKind, this.inlineMsg)
+      this.inlineKind, this.inlineMsg)
       : isObjectCheck = false,
         objectMsg = null,
         fieldsToSkipWhenMissing = null;
 
-  _FlatField.objectCheck(this.key, this.depth, this.objectMsg, this.errorPrefix,
-      this.fieldsToSkipWhenMissing)
+  _FlatField.objectCheck(
+      this.key, this.depth, this.objectMsg, this.fieldsToSkipWhenMissing)
       : validator = null,
         needsSafeNull = true,
         isObjectCheck = true,

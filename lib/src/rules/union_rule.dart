@@ -10,8 +10,9 @@ final class VineUnionRule implements VineRule {
 
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
-    field.customKeys.add(field.name);
-    final currentField = VineField(field.name, field.value);
+    final currentField = field is VineField
+        ? VineField.sameLocation(field)
+        : VineField(field.name, field.value);
     currentField.isUnion = true;
 
     int failCount = 0;
@@ -38,7 +39,7 @@ final class VineUnionRule implements VineRule {
             .join(', ')
       });
 
-      ctx.errorReporter.report('union', field.customKeys, error);
+      ctx.errorReporter.reportField('union', field, error);
     }
   }
 }
