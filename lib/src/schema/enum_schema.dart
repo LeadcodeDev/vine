@@ -45,8 +45,7 @@ final class VineEnumSchema<T extends VineEnumerable> extends RuleParser
 
   @override
   VineEnum<T> optional() {
-    super.rules = [VineOptionalRule(), ...rules];
-    super.isOptional = true;
+    super.makeOptional();
     return this;
   }
 

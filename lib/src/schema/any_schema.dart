@@ -46,8 +46,7 @@ final class VineAnySchema extends RuleParser implements VineAny {
 
   @override
   VineAny optional() {
-    super.rules = [VineOptionalRule(), ...rules];
-    super.isOptional = true;
+    super.makeOptional();
     return this;
   }
 

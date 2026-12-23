@@ -194,8 +194,7 @@ final class VineStringSchema extends RuleParser implements VineString {
 
   @override
   VineString optional() {
-    super.rules = [VineOptionalRule(), ...rules];
-    super.isOptional = true;
+    super.makeOptional();
     return this;
   }
 
