@@ -59,6 +59,19 @@ class SchemaCompiler {
   // ---------------------------------------------------------------------------
   static CompiledValidatorFn _compileObject(VineObjectSchema schema,
       [SimpleErrorReporter? reporter, _ObjectShape? shape]) {
+    if (_isOnlyOptional(schema)) {
+      final rules = schema.rules.where((r) => r is! VineOptionalRule).toList();
+      final compiled = _compileObject(
+          VineObjectSchema(schema.properties, rules), reporter, shape);
+      return (VineValidationContext ctx, VineFieldContext field) {
+        if (field.value is MissingValue) {
+          field.canBeContinue = false;
+          return;
+        }
+        compiled(ctx, field);
+      };
+    }
+
     final properties = schema.properties;
     final int length = properties.length;
     final keys = properties.keys.toList(growable: false);
@@ -75,6 +88,11 @@ class SchemaCompiler {
       if (s is VineArraySchema) return 1;
       if (s is VineObjectSchema) return 2;
       return 0;
+    }, growable: false);
+
+    final childIsOptional = List<bool>.generate(length, (i) {
+      final s = schemas[i];
+      return s is VineObjectSchema && s.isOptional;
     }, growable: false);
 
     // Check if any child has a non-zero type (needs customKeys handling)
@@ -333,7 +351,7 @@ class SchemaCompiler {
           field.customKeys.add(key);
         } else if (childType == 2) {
           // VineObject: add key to both currentField and parent customKeys
-          if (!fieldValue.containsKey(key)) {
+          if (!childIsOptional[i] && !fieldValue.containsKey(key)) {
             ctx.errorReporter.reportField('object', field, objectMsg);
           }
           currentField.customKeys.add(key);
@@ -501,11 +519,19 @@ class SchemaCompiler {
     };
   }
 
+  static bool _isOnlyOptional(VineObjectSchema schema) {
+    return schema.rules.any((r) => r is VineOptionalRule) &&
+        !schema.rules.any((r) =>
+            r is VineRequiredIfExistRule ||
+            r is VineRequiredIfAnyExistRule ||
+            r is VineRequiredIfMissingRule ||
+            r is VineRequiredIfAnyMissingRule);
+  }
+
   static bool _isObjectRecursivelyPure(VineObjectSchema schema) {
     if (schema.rules.any((r) => r is VineTransformRule)) return false;
     if (schema.rules.any((r) =>
         r is VineNullableRule ||
-        r is VineOptionalRule ||
         r is VineRequiredIfExistRule ||
         r is VineRequiredIfAnyExistRule ||
         r is VineRequiredIfMissingRule ||
@@ -2159,6 +2185,9 @@ class SchemaCompiler {
     final fInlineMsgs = List<String?>.generate(
         totalFields, (i) => fields[i].inlineMsg,
         growable: false);
+    final fSkips = List<int?>.generate(
+        totalFields, (i) => fields[i].fieldsToSkipWhenMissing,
+        growable: false);
 
     // Resolve reporter: use captured reporter for direct access, or fall back to ctx
     final SimpleErrorReporter? rp = reporter;
@@ -2180,6 +2209,13 @@ class SchemaCompiler {
         if (fIsObject[i]) {
           final raw = mapStack[depth][key];
           if (raw is! Map) {
+            final skip = fSkips[i];
+            if (skip != null &&
+                raw == null &&
+                !mapStack[depth].containsKey(key)) {
+              i += skip;
+              continue;
+            }
             currentField.name = key;
             _setPathKeys(
                 currentField.customKeys, field.customKeys, fPrefixes[i]);
@@ -2266,12 +2302,16 @@ class SchemaCompiler {
 
         final objectRule = child.rules.whereType<VineObjectRule>().firstOrNull;
         final objectMsg = objectRule?.message ?? mappedErrors['object']!;
-        result.add(_FlatField.objectCheck(
-            key, depth, objectMsg, List.of(parentErrorPrefix)));
-
         final innerPrefix = [...parentErrorPrefix, key];
         final nested = _flattenPureObject(child, depth + 1, innerPrefix);
         if (nested == null) return null;
+
+        result.add(_FlatField.objectCheck(
+            key,
+            depth,
+            objectMsg,
+            List.of(parentErrorPrefix),
+            child.isOptional ? nested.length : null));
         result.addAll(nested);
       } else if (child is VineArraySchema ||
           child is VineUnionSchema ||
@@ -2359,13 +2399,16 @@ class _FlatField {
   final List<String> errorPrefix;
   final _InlineKind inlineKind;
   final String? inlineMsg;
+  final int? fieldsToSkipWhenMissing;
 
   _FlatField.leaf(this.key, this.depth, this.validator, this.needsSafeNull,
       this.errorPrefix, this.inlineKind, this.inlineMsg)
       : isObjectCheck = false,
-        objectMsg = null;
+        objectMsg = null,
+        fieldsToSkipWhenMissing = null;
 
-  _FlatField.objectCheck(this.key, this.depth, this.objectMsg, this.errorPrefix)
+  _FlatField.objectCheck(this.key, this.depth, this.objectMsg, this.errorPrefix,
+      this.fieldsToSkipWhenMissing)
       : validator = null,
         needsSafeNull = true,
         isObjectCheck = true,

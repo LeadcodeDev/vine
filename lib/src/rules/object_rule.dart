@@ -35,7 +35,8 @@ final class VineObjectRule implements VineRule {
         case VineArray():
           field.customKeys.add(key);
         case VineObject():
-          if (!fieldValue.containsKey(key)) {
+          final isOptional = schema is VineObjectSchema && schema.isOptional;
+          if (!isOptional && !fieldValue.containsKey(key)) {
             final error =
                 ctx.errorReporter.format('object', field, message, {});
             ctx.errorReporter.report('object', field.customKeys, error);
