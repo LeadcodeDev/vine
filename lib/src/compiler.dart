@@ -1,8 +1,8 @@
 import 'package:vine/src/contracts/vine.dart';
 import 'package:vine/src/error_reporter.dart';
 import 'package:vine/src/field.dart';
-import 'package:vine/src/helper.dart';
 import 'package:vine/src/mapped_errors.dart';
+import 'package:vine/src/helper.dart';
 import 'package:vine/src/rules/any_rule.dart';
 import 'package:vine/src/rules/array_rule.dart';
 import 'package:vine/src/rules/basic_rule.dart';
@@ -90,7 +90,7 @@ class SchemaCompiler {
 
     // Find object rule for custom message
     final objectRule = schema.rules.whereType<VineObjectRule>().firstOrNull;
-    final objectMsg = objectRule?.message ?? mappedErrors['object']!;
+    final objectMsg = _Message('object', objectRule?.message);
 
     // Compile group rules
     final groupRules = schema.rules.whereType<VineObjectGroupRule>().toList();
@@ -189,7 +189,7 @@ class SchemaCompiler {
             final inlineKinds = List<_InlineKind>.generate(
                 length, (i) => _getInlineKind(schemas[i]),
                 growable: false);
-            final inlineMsgs = List<String?>.generate(
+            final inlineMsgs = List<_Message?>.generate(
                 length, (i) => _getInlineMsg(schemas[i]),
                 growable: false);
             shape?.isFlatAndPure = true;
@@ -212,7 +212,7 @@ class SchemaCompiler {
       return (VineValidationContext ctx, VineFieldContext field) {
         final fieldValue = field.value;
         if (fieldValue is! Map) {
-          ctx.errorReporter.reportField('object', field, objectMsg);
+          objectMsg.report(ctx.errorReporter, field);
           return;
         }
 
@@ -262,7 +262,7 @@ class SchemaCompiler {
       return (VineValidationContext ctx, VineFieldContext field) {
         final fieldValue = field.value;
         if (fieldValue is! Map) {
-          ctx.errorReporter.reportField('object', field, objectMsg);
+          objectMsg.report(ctx.errorReporter, field);
           return;
         }
 
@@ -312,7 +312,7 @@ class SchemaCompiler {
 
       final fieldValue = field.value;
       if (fieldValue is! Map) {
-        ctx.errorReporter.reportField('object', field, objectMsg);
+        objectMsg.report(ctx.errorReporter, field);
         return;
       }
 
@@ -331,7 +331,7 @@ class SchemaCompiler {
         currentField.enter(field);
 
         if (childIsRequiredObject[i] && !fieldValue.containsKey(key)) {
-          ctx.errorReporter.reportField('object', field, objectMsg);
+          objectMsg.report(ctx.errorReporter, field);
         }
 
         compiledChildren[i](ctx, currentField);
@@ -544,13 +544,13 @@ class SchemaCompiler {
     return _InlineKind.closureCall;
   }
 
-  /// Returns the pre-computed error message for an inlinable schema, or null.
-  static String? _getInlineMsg(VineSchema schema) {
+  /// Returns the error message of an inlinable schema, or null.
+  static _Message? _getInlineMsg(VineSchema schema) {
     if (schema is VineStringSchema) {
       final rules = schema.rules;
       for (final r in rules) {
         if (r is VineStringRule) {
-          return r.message ?? mappedErrors['string']!;
+          return _Message('string', r.message);
         }
       }
     }
@@ -561,10 +561,10 @@ class SchemaCompiler {
     List<String> keys,
     List<CompiledValidatorFn> compiledChildren,
     int length,
-    String objectMsg,
+    _Message objectMsg,
     bool canUseFastNull,
     List<_InlineKind> inlineKinds,
-    List<String?> inlineMsgs,
+    List<_Message?> inlineMsgs,
     SimpleErrorReporter? reporter,
   ) {
     final currentField = VineField('', null);
@@ -578,7 +578,7 @@ class SchemaCompiler {
         return (VineValidationContext ctx, VineFieldContext field) {
           final fv = field.value;
           if (fv is! Map) {
-            reporter.reportField('object', field, objectMsg);
+            objectMsg.report(reporter, field);
             return;
           }
 
@@ -588,7 +588,7 @@ class SchemaCompiler {
               currentField.enter(field);
               currentField.name = keys[i];
               currentField.value = v;
-              reporter.reportField('string', currentField, inlineMsgs[i]!);
+              inlineMsgs[i]!.report(reporter, currentField);
               return;
             }
           }
@@ -598,7 +598,7 @@ class SchemaCompiler {
       return (VineValidationContext ctx, VineFieldContext field) {
         final fv = field.value;
         if (fv is! Map) {
-          ctx.errorReporter.reportField('object', field, objectMsg);
+          objectMsg.report(ctx.errorReporter, field);
           return;
         }
 
@@ -608,8 +608,7 @@ class SchemaCompiler {
             currentField.enter(field);
             currentField.name = keys[i];
             currentField.value = v;
-            ctx.errorReporter
-                .reportField('string', currentField, inlineMsgs[i]!);
+            inlineMsgs[i]!.report(ctx.errorReporter, currentField);
             return;
           }
         }
@@ -621,7 +620,7 @@ class SchemaCompiler {
         return (VineValidationContext ctx, VineFieldContext field) {
           final fv = field.value;
           if (fv is! Map) {
-            reporter.reportField('object', field, objectMsg);
+            objectMsg.report(reporter, field);
             return;
           }
 
@@ -635,7 +634,7 @@ class SchemaCompiler {
                 if (v is! String) {
                   currentField.name = key;
                   currentField.value = v;
-                  reporter.reportField('string', currentField, inlineMsgs[i]!);
+                  inlineMsgs[i]!.report(reporter, currentField);
                   return;
                 }
               case _InlineKind.closureCall:
@@ -661,7 +660,7 @@ class SchemaCompiler {
       return (VineValidationContext ctx, VineFieldContext field) {
         final fv = field.value;
         if (fv is! Map) {
-          ctx.errorReporter.reportField('object', field, objectMsg);
+          objectMsg.report(ctx.errorReporter, field);
           return;
         }
 
@@ -675,8 +674,7 @@ class SchemaCompiler {
               if (v is! String) {
                 currentField.name = key;
                 currentField.value = v;
-                ctx.errorReporter
-                    .reportField('string', currentField, inlineMsgs[i]!);
+                inlineMsgs[i]!.report(ctx.errorReporter, currentField);
                 return;
               }
             case _InlineKind.closureCall:
@@ -705,7 +703,7 @@ class SchemaCompiler {
       return (VineValidationContext ctx, VineFieldContext field) {
         final fv = field.value;
         if (fv is! Map) {
-          reporter.reportField('object', field, objectMsg);
+          objectMsg.report(reporter, field);
           return;
         }
 
@@ -719,7 +717,7 @@ class SchemaCompiler {
               if (v is! String) {
                 currentField.name = key;
                 currentField.value = v;
-                reporter.reportField('string', currentField, inlineMsgs[i]!);
+                inlineMsgs[i]!.report(reporter, currentField);
                 return;
               }
             case _InlineKind.optionalString:
@@ -730,7 +728,7 @@ class SchemaCompiler {
               if (raw is! String) {
                 currentField.name = key;
                 currentField.value = raw;
-                reporter.reportField('string', currentField, inlineMsgs[i]!);
+                inlineMsgs[i]!.report(reporter, currentField);
                 return;
               }
             case _InlineKind.nullableString:
@@ -742,7 +740,7 @@ class SchemaCompiler {
                 currentField.name = key;
                 currentField.value =
                     (raw == null && !fv.containsKey(key)) ? _missingValue : raw;
-                reporter.reportField('string', currentField, inlineMsgs[i]!);
+                inlineMsgs[i]!.report(reporter, currentField);
                 return;
               }
             case _InlineKind.closureCall:
@@ -763,7 +761,7 @@ class SchemaCompiler {
     return (VineValidationContext ctx, VineFieldContext field) {
       final fv = field.value;
       if (fv is! Map) {
-        ctx.errorReporter.reportField('object', field, objectMsg);
+        objectMsg.report(ctx.errorReporter, field);
         return;
       }
 
@@ -777,8 +775,7 @@ class SchemaCompiler {
             if (v is! String) {
               currentField.name = key;
               currentField.value = v;
-              ctx.errorReporter
-                  .reportField('string', currentField, inlineMsgs[i]!);
+              inlineMsgs[i]!.report(ctx.errorReporter, currentField);
               return;
             }
           case _InlineKind.optionalString:
@@ -789,8 +786,7 @@ class SchemaCompiler {
             if (raw is! String) {
               currentField.name = key;
               currentField.value = raw;
-              ctx.errorReporter
-                  .reportField('string', currentField, inlineMsgs[i]!);
+              inlineMsgs[i]!.report(ctx.errorReporter, currentField);
               return;
             }
           case _InlineKind.nullableString:
@@ -802,8 +798,7 @@ class SchemaCompiler {
               currentField.name = key;
               currentField.value =
                   (raw == null && !fv.containsKey(key)) ? _missingValue : raw;
-              ctx.errorReporter
-                  .reportField('string', currentField, inlineMsgs[i]!);
+              inlineMsgs[i]!.report(ctx.errorReporter, currentField);
               return;
             }
           case _InlineKind.closureCall:
@@ -829,7 +824,7 @@ class SchemaCompiler {
     List<String> keys,
     List<CompiledValidatorFn> compiledChildren,
     int length,
-    String objectMsg,
+    _Message objectMsg,
     bool canUseFastNull,
   ) {
     // Shared VineField (reused across calls, better cache locality)
@@ -842,7 +837,7 @@ class SchemaCompiler {
       return (VineValidationContext ctx, VineFieldContext field) {
         final fv = field.value;
         if (fv is! Map) {
-          ctx.errorReporter.reportField('object', field, objectMsg);
+          objectMsg.report(ctx.errorReporter, field);
           return;
         }
 
@@ -881,7 +876,7 @@ class SchemaCompiler {
     return (VineValidationContext ctx, VineFieldContext field) {
       final fv = field.value;
       if (fv is! Map) {
-        ctx.errorReporter.reportField('object', field, objectMsg);
+        objectMsg.report(ctx.errorReporter, field);
         return;
       }
 
@@ -934,7 +929,7 @@ class SchemaCompiler {
         .map(_compileRule)
         .toList(growable: false);
 
-    final arrayErrorMsg = mappedErrors['array']!;
+    final arrayErrorMsg = _Message('array');
 
     // Check if element schema is recursively pure (no mutations)
     if (_isRecursivelyPure(arrayRule.schema)) {
@@ -984,7 +979,7 @@ class SchemaCompiler {
         return;
       }
 
-      ctx.errorReporter.reportField('array', field, arrayErrorMsg);
+      arrayErrorMsg.report(ctx.errorReporter, field);
     };
   }
 
@@ -994,7 +989,7 @@ class SchemaCompiler {
   static CompiledValidatorFn _compileArrayPure(
     CompiledValidatorFn compiledElement,
     List<CompiledValidatorFn> additionalRules,
-    String arrayErrorMsg,
+    _Message arrayErrorMsg,
   ) {
     final currentField = VineField('', null);
 
@@ -1019,14 +1014,14 @@ class SchemaCompiler {
         return;
       }
 
-      ctx.errorReporter.reportField('array', field, arrayErrorMsg);
+      arrayErrorMsg.report(ctx.errorReporter, field);
     };
   }
 
   static CompiledValidatorFn _compileArrayOfPlainStrings(
     CompiledValidatorFn compiledElement,
     List<CompiledValidatorFn> additionalRules,
-    String arrayErrorMsg,
+    _Message arrayErrorMsg,
   ) {
     final currentField = VineField('', null);
 
@@ -1040,7 +1035,7 @@ class SchemaCompiler {
 
       final values = field.value;
       if (values is! List) {
-        ctx.errorReporter.reportField('array', field, arrayErrorMsg);
+        arrayErrorMsg.report(ctx.errorReporter, field);
         return;
       }
 
@@ -1059,7 +1054,7 @@ class SchemaCompiler {
   static CompiledValidatorFn _compileArrayOfFlatPureObjects(
     CompiledValidatorFn compiledElement,
     List<CompiledValidatorFn> additionalRules,
-    String arrayErrorMsg,
+    _Message arrayErrorMsg,
   ) {
     final currentField = VineField('', null);
 
@@ -1073,7 +1068,7 @@ class SchemaCompiler {
 
       final values = field.value;
       if (values is! List) {
-        ctx.errorReporter.reportField('array', field, arrayErrorMsg);
+        arrayErrorMsg.report(ctx.errorReporter, field);
         return;
       }
 
@@ -1096,9 +1091,11 @@ class SchemaCompiler {
     final compiledSchemas = unionRule.schemas
         .map((s) => _compileSchema(s, reporter))
         .toList(growable: false);
-    final schemaTypes = unionRule.schemas
-        .map((s) => s.runtimeType.toString().replaceFirst('Schema', ''))
-        .join(', ');
+    final message = _Message('union', null, {
+      'types': unionRule.schemas
+          .map((s) => s.runtimeType.toString().replaceFirst('Schema', ''))
+          .join(', ')
+    });
 
     // Compile prepended rules (nullable, optional, requiredIf*)
     final prependedRules = <CompiledValidatorFn>[];
@@ -1152,10 +1149,7 @@ class SchemaCompiler {
       currentField.isUnion = false;
 
       if (failCount == compiledSchemas.length) {
-        final error = ctx.errorReporter.format('union', field, null, {
-          'types': schemaTypes,
-        });
-        ctx.errorReporter.reportField('union', field, error);
+        message.report(ctx.errorReporter, field);
       } else {
         field.mutate(currentField.value);
 
@@ -1219,8 +1213,8 @@ class SchemaCompiler {
               ? _compileStringTypeCheck(message)
               : _compileStringChain(
                   stringSteps,
-                  _ChainType('string', message ?? mappedErrors['string']!,
-                      guards, rules.sublist(chainStart, next))));
+                  _ChainType(_Message('string', message), guards,
+                      rules.sublist(chainStart, next))));
         case VineNumberRule(:final message):
           final constraints = _leading(rules, chainStart, _numberConstraint);
           next = chainStart + constraints.length;
@@ -1228,8 +1222,8 @@ class SchemaCompiler {
               ? _compileNumberTypeCheck(message)
               : _compileNumberChain(
                   constraints,
-                  _ChainType('number', message ?? mappedErrors['number']!,
-                      guards, rules.sublist(chainStart, next))));
+                  _ChainType(_Message('number', message), guards,
+                      rules.sublist(chainStart, next))));
         default:
       }
     }
@@ -1266,8 +1260,7 @@ class SchemaCompiler {
           return;
         }
         if (accepts(value)) return;
-        ctx.errorReporter
-            .reportField(onlyConstraint.rule, field, onlyConstraint.message);
+        onlyConstraint.message.report(ctx.errorReporter, field);
       };
     }
 
@@ -1289,7 +1282,7 @@ class SchemaCompiler {
         }
         final constraint = step.constraint!;
         if (constraint.accepts(value)) continue;
-        if (_reportsError(ctx, field, constraint.rule, constraint.message)) {
+        if (_reportsError(ctx, field, constraint.message)) {
           return;
         }
       }
@@ -1316,7 +1309,7 @@ class SchemaCompiler {
       for (int i = 0; i < length; i++) {
         final constraint = constraints[i];
         if (constraint.accepts(value)) continue;
-        if (_reportsError(ctx, field, constraint.rule, constraint.message)) {
+        if (_reportsError(ctx, field, constraint.message)) {
           return;
         }
       }
@@ -1331,15 +1324,15 @@ class SchemaCompiler {
       field.canBeContinue = false;
       return;
     }
-    if (_reportsError(ctx, field, type.rule, type.message)) return;
+    if (_reportsError(ctx, field, type.message)) return;
     _compileRules(type.chainedRules)(ctx, field);
   }
 
-  static bool _reportsError(VineValidationContext ctx, VineFieldContext field,
-      String rule, String message) {
+  static bool _reportsError(
+      VineValidationContext ctx, VineFieldContext field, _Message message) {
     final reporter = ctx.errorReporter;
     final errorsBefore = reporter.errorCount;
-    reporter.reportField(rule, field, message);
+    message.report(reporter, field);
     return reporter.errorCount > errorsBefore;
   }
 
@@ -1462,16 +1455,14 @@ class SchemaCompiler {
     if (_stringConstraint(rule) case _StringConstraint constraint) {
       return (VineValidationContext ctx, VineFieldContext field) {
         if (field.value case String value when !constraint.accepts(value)) {
-          ctx.errorReporter
-              .reportField(constraint.rule, field, constraint.message);
+          constraint.message.report(ctx.errorReporter, field);
         }
       };
     }
     if (_numberConstraint(rule) case _NumberConstraint constraint) {
       return (VineValidationContext ctx, VineFieldContext field) {
         if (field.value case num value when !constraint.accepts(value)) {
-          ctx.errorReporter
-              .reportField(constraint.rule, field, constraint.message);
+          constraint.message.report(ctx.errorReporter, field);
         }
       };
     }
@@ -1499,42 +1490,32 @@ class SchemaCompiler {
     switch (rule) {
       case VineMinLengthRule(:final minValue, :final message):
         return _StringConstraint(
-            'minLength',
-            message ??
-                mappedErrors['minLength']!.replaceAll('{min}', '$minValue'),
+            _Message('minLength', message, {'min': minValue}),
             (value) => value.length >= minValue);
       case VineMaxLengthRule(:final maxValue, :final message):
         return _StringConstraint(
-            'maxLength',
-            message ??
-                mappedErrors['maxLength']!.replaceAll('{max}', '$maxValue'),
+            _Message('maxLength', message, {'max': maxValue}),
             (value) => value.length <= maxValue);
       case VineFixedLengthRule(:final count, :final message):
         return _StringConstraint(
-            'fixedLength',
-            message ??
-                mappedErrors['fixedLength']!.replaceAll('{length}', '$count'),
+            _Message('fixedLength', message, {'length': count}),
             (value) => value.length == count);
       case VineEmailRule(:final message):
-        return _StringConstraint(
-            'email', message ?? mappedErrors['email']!, isEmailSimd);
+        return _StringConstraint(_Message('email', message), isEmailSimd);
       case VinePhoneRule(:final regex, :final message):
-        return _StringConstraint('phone', message ?? mappedErrors['phone']!,
-            (regex ?? europeanPhoneRegex).hasMatch);
+        return _StringConstraint(
+            _Message('phone', message), (regex ?? europeanPhoneRegex).hasMatch);
       case VineIpAddressRule(:final version, :final message):
         return _StringConstraint(
-            'ipAddress',
-            message ?? mappedErrors['ipAddress']!,
+            _Message('ipAddress', message, {'version': rule.versionLabel}),
             (value) => value.isIP(version?.value));
       case VineRegexRule(:final regex, :final message):
         return _StringConstraint(
-            'regex',
-            message ??
-                mappedErrors['regex']!.replaceAll('{pattern}', regex.pattern),
+            _Message('regex', message, {'pattern': regex.pattern}),
             regex.hasMatch);
       case VineHexColorRule(:final message):
-        return _StringConstraint('hexColor',
-            message ?? mappedErrors['hexColor']!, (value) => value.isHexColor);
+        return _StringConstraint(
+            _Message('hexColor', message), (value) => value.isHexColor);
       case VineUrlRule(:final message):
         final options = {
           'protocols': rule.protocols,
@@ -1542,44 +1523,36 @@ class SchemaCompiler {
           'requireProtocol': rule.requireProtocol,
           'allowUnderscores': rule.allowUnderscores,
         };
-        return _StringConstraint('url', message ?? mappedErrors['url']!,
-            (value) => value.isURL(options));
+        return _StringConstraint(
+            _Message('url', message), (value) => value.isURL(options));
       case VineAlphaRule(:final message):
-        return _StringConstraint('alpha', message ?? mappedErrors['alpha']!,
-            (value) => value.isAlpha);
+        return _StringConstraint(
+            _Message('alpha', message), (value) => value.isAlpha);
       case VineAlphaNumericRule(:final message):
         return _StringConstraint(
-            'alphaNumeric',
-            message ?? mappedErrors['alphaNumeric']!,
-            (value) => value.isAlphanumeric);
+            _Message('alphaNumeric', message), (value) => value.isAlphanumeric);
       case VineStartWithRule(:final attemptedValue, :final message):
         return _StringConstraint(
-            'startWith',
-            message ??
-                mappedErrors['startWith']!
-                    .replaceAll('{value}', attemptedValue),
+            _Message('startWith', message, {'value': attemptedValue}),
             (value) => value.startsWith(attemptedValue));
       case VineEndWithRule(:final attemptedValue, :final message):
         return _StringConstraint(
-            'endWith',
-            message ??
-                mappedErrors['endWith']!.replaceAll('{value}', attemptedValue),
+            _Message('endWith', message, {'value': attemptedValue}),
             (value) => value.endsWith(attemptedValue));
-      case VineUuidRule(:final message):
-        return _StringConstraint('uuid', message ?? mappedErrors['uuid']!,
+      case VineUuidRule(:final version, :final message):
+        return _StringConstraint(
+            _Message(
+                'uuid', message, {'version': version ?? UuidVersion.values}),
             (value) => value.isUUID());
       case VineCreditCardRule(:final message):
         return _StringConstraint(
-            'creditCard',
-            message ?? mappedErrors['creditCard']!,
-            (value) => value.isCreditCard);
+            _Message('creditCard', message), (value) => value.isCreditCard);
       case VineInListRule(:final values, :final message):
         return _StringConstraint(
-            'inList', message ?? mappedErrors['inList']!, values.contains);
+            _Message('inList', message, {'values': values}), values.contains);
       case VineNotInListRule(:final values, :final message):
         return _StringConstraint(
-            'notInList',
-            message ?? mappedErrors['notInList']!,
+            _Message('notInList', message, {'values': values}),
             (value) => !values.contains(value));
       default:
         return null;
@@ -1589,30 +1562,26 @@ class SchemaCompiler {
   static _NumberConstraint? _numberConstraint(VineRule rule) {
     switch (rule) {
       case VineMinRule(:final minValue, :final message):
-        return _NumberConstraint(
-            'min',
-            message ?? mappedErrors['min']!.replaceAll('{min}', '$minValue'),
+        return _NumberConstraint(_Message('min', message, {'min': minValue}),
             (value) => !(value.isNegative || value < minValue));
       case VineMaxRule(:final maxValue, :final message):
-        return _NumberConstraint(
-            'max',
-            message ?? mappedErrors['max']!.replaceAll('{max}', '$maxValue'),
+        return _NumberConstraint(_Message('max', message, {'max': maxValue}),
             (value) => !(value.isNegative || value > maxValue));
       case VineRangeRule(:final values, :final message):
         return _NumberConstraint(
-            'range', message ?? mappedErrors['range']!, values.contains);
+            _Message('range', message, {'values': values}), values.contains);
       case VineNegativeRule(:final message):
-        return _NumberConstraint('negative',
-            message ?? mappedErrors['negative']!, (value) => value.isNegative);
+        return _NumberConstraint(
+            _Message('negative', message), (value) => value.isNegative);
       case VinePositiveRule(:final message):
-        return _NumberConstraint('positive',
-            message ?? mappedErrors['positive']!, (value) => !value.isNegative);
+        return _NumberConstraint(
+            _Message('positive', message), (value) => !value.isNegative);
       case VineDoubleRule(:final message):
-        return _NumberConstraint('double', message ?? mappedErrors['double']!,
-            (value) => value is double);
+        return _NumberConstraint(
+            _Message('double', message), (value) => value is double);
       case VineIntegerRule(:final message):
-        return _NumberConstraint('integer', message ?? mappedErrors['integer']!,
-            (value) => value is int);
+        return _NumberConstraint(
+            _Message('integer', message), (value) => value is int);
       default:
         return null;
     }
@@ -1623,10 +1592,10 @@ class SchemaCompiler {
   // ---------------------------------------------------------------------------
 
   static CompiledValidatorFn _compileStringTypeCheck(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['string']!;
+    final message = _Message('string', customMsg);
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value is! String) {
-        ctx.errorReporter.reportField('string', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
@@ -1639,18 +1608,14 @@ class SchemaCompiler {
       final hasKey = ctx.data.containsKey(confirmedKey);
 
       if (!hasKey) {
-        final msg = customMsg ??
-            mappedErrors['missingProperty']!
-                .replaceAll('{field}', confirmedKey);
-        ctx.errorReporter.reportField('missingProperty', field, msg);
+        _Message('missingProperty', customMsg, {'field': confirmedKey})
+            .report(ctx.errorReporter, field);
       }
 
       final currentValue = ctx.data[confirmedKey];
       if ((field.value as String) != currentValue) {
-        final msg = customMsg ??
-            mappedErrors['confirmed']!
-                .replaceAll('{attemptedName}', confirmedKey);
-        ctx.errorReporter.reportField('confirmed', field, msg);
+        _Message('confirmed', customMsg, {'attemptedName': confirmedKey})
+            .report(ctx.errorReporter, field);
       }
 
       if (!include) {
@@ -1660,44 +1625,42 @@ class SchemaCompiler {
   }
 
   static CompiledValidatorFn _compileSameAs(String value, String? customMsg) {
+    final message = _Message('sameAs', customMsg, {'field': value});
     return (VineValidationContext ctx, VineFieldContext field) {
       final currentContext = ctx.getFieldContext(field.customKeys);
       if (currentContext[value] != field.value) {
-        final error = ctx.errorReporter
-            .format('sameAs', field, customMsg, {'field': value});
-        ctx.errorReporter.reportField('sameAs', field, error);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
 
   static CompiledValidatorFn _compileNotSameAs(
       String value, String? customMsg) {
+    final message = _Message('notSameAs', customMsg, {'field': value});
     return (VineValidationContext ctx, VineFieldContext field) {
       final currentContext = ctx.getFieldContext(field.customKeys);
       if (currentContext[value] == field.value) {
-        final error = ctx.errorReporter
-            .format('notSameAs', field, customMsg, {'field': value});
-        ctx.errorReporter.reportField('notSameAs', field, error);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
 
   static CompiledValidatorFn _compileInList(
       List<String> values, String? customMsg) {
-    final msg = customMsg ?? mappedErrors['inList']!;
+    final message = _Message('inList', customMsg, {'values': values});
     return (VineValidationContext ctx, VineFieldContext field) {
       if (!values.contains(field.value)) {
-        ctx.errorReporter.reportField('inList', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
 
   static CompiledValidatorFn _compileNotInList(
       List<String> values, String? customMsg) {
-    final msg = customMsg ?? mappedErrors['notInList']!;
+    final message = _Message('notInList', customMsg, {'values': values});
     return (VineValidationContext ctx, VineFieldContext field) {
       if (values.contains(field.value)) {
-        ctx.errorReporter.reportField('notInList', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
@@ -1714,22 +1677,22 @@ class SchemaCompiler {
   // ---------------------------------------------------------------------------
 
   static CompiledValidatorFn _compileNumberTypeCheck(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['number']!;
+    final message = _Message('number', customMsg);
     return (VineValidationContext ctx, VineFieldContext field) {
       final value = field.value;
       if (value is num) {
         if (!value.isFinite) {
-          ctx.errorReporter.reportField('number', field, msg);
+          message.report(ctx.errorReporter, field);
         }
         return;
       }
       if (value is! String) {
-        ctx.errorReporter.reportField('number', field, msg);
+        message.report(ctx.errorReporter, field);
         return;
       }
       final parsed = num.tryParse(value);
       if (parsed == null || !parsed.isFinite) {
-        ctx.errorReporter.reportField('number', field, msg);
+        message.report(ctx.errorReporter, field);
         return;
       }
       field.mutate(parsed);
@@ -1738,10 +1701,10 @@ class SchemaCompiler {
 
   static CompiledValidatorFn _compileRange(
       List<num> values, String? customMsg) {
-    final msg = customMsg ?? mappedErrors['range']!;
+    final message = _Message('range', customMsg, {'values': values});
     return (VineValidationContext ctx, VineFieldContext field) {
       if (!values.contains(field.value as num)) {
-        ctx.errorReporter.reportField('range', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
@@ -1752,7 +1715,7 @@ class SchemaCompiler {
 
   static CompiledValidatorFn _compileBooleanTypeCheck(
       bool literal, String? customMsg) {
-    final msg = customMsg ?? mappedErrors['boolean']!;
+    final message = _Message('boolean', customMsg);
     return (VineValidationContext ctx, VineFieldContext field) {
       final bool? content = !literal
           ? switch (field.value) {
@@ -1769,7 +1732,7 @@ class SchemaCompiler {
             };
 
       if (content == null) {
-        ctx.errorReporter.reportField('boolean', field, msg);
+        message.report(ctx.errorReporter, field);
       } else {
         field.mutate(content);
       }
@@ -1781,11 +1744,11 @@ class SchemaCompiler {
   // ---------------------------------------------------------------------------
 
   static CompiledValidatorFn _compileDateTypeCheck(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['date']!;
-    final requiredMsg = customMsg ?? mappedErrors['date.required']!;
+    final message = _Message('date', customMsg);
+    final requiredMessage = _Message('date.required', customMsg);
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value is MissingValue) {
-        ctx.errorReporter.reportField('date.required', field, requiredMsg);
+        requiredMessage.report(ctx.errorReporter, field);
         return;
       }
       final date = dateOrNull(field.value);
@@ -1793,42 +1756,38 @@ class SchemaCompiler {
         field.mutate(date);
         return;
       }
-      ctx.errorReporter.reportField('date', field, msg);
+      message.report(ctx.errorReporter, field);
     };
   }
 
   static CompiledValidatorFn _compileDateBefore(
       DateTime date, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['date.before']!.replaceAll('{date}', date.toString());
+    final message = _Message('date.before', customMsg, {'date': date});
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value case DateTime value when !value.isBefore(date)) {
-        ctx.errorReporter.reportField('date.before', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
 
   static CompiledValidatorFn _compileDateAfter(
       DateTime date, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['date.after']!.replaceAll('{date}', date.toString());
+    final message = _Message('date.after', customMsg, {'date': date});
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value case DateTime value when !value.isAfter(date)) {
-        ctx.errorReporter.reportField('date.after', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
 
   static CompiledValidatorFn _compileDateBetween(
       DateTime start, DateTime end, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['date.between']!
-            .replaceAll('{start}', start.toString())
-            .replaceAll('{end}', end.toString());
+    final message =
+        _Message('date.between', customMsg, {'start': start, 'end': end});
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value case DateTime value
           when !(value.isAfter(start) && value.isBefore(end))) {
-        ctx.errorReporter.reportField('date.between', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
@@ -1838,13 +1797,15 @@ class SchemaCompiler {
   // ---------------------------------------------------------------------------
 
   static CompiledValidatorFn _compileEnum(List<VineEnumerable> source) {
-    final msg = mappedErrors['enum']!;
+    final message = _Message('enum', null, {
+      'values': [for (final element in source) element.value]
+    });
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value == null) return;
       for (final element in source) {
         if (element.value == field.value) return;
       }
-      ctx.errorReporter.reportField('enum', field, msg);
+      message.report(ctx.errorReporter, field);
     };
   }
 
@@ -1853,17 +1814,17 @@ class SchemaCompiler {
   // ---------------------------------------------------------------------------
 
   static CompiledValidatorFn _compileArrayUnique(String? customMsg) {
-    final msg = customMsg ?? mappedErrors['unique']!;
+    final message = _Message('array.unique', customMsg);
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value is! List) {
-        ctx.errorReporter.reportField('array.unique', field, msg);
+        message.report(ctx.errorReporter, field);
         return;
       }
       final values = field.value as List;
       final seen = <dynamic>{};
       for (final item in values) {
         if (!seen.add(item)) {
-          ctx.errorReporter.reportField('array.unique', field, msg);
+          message.report(ctx.errorReporter, field);
           return;
         }
       }
@@ -1872,36 +1833,30 @@ class SchemaCompiler {
 
   static CompiledValidatorFn _compileArrayMinLength(
       int minValue, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['array.minLength']!
-            .replaceAll('{min}', minValue.toString());
+    final message = _Message('array.minLength', customMsg, {'min': minValue});
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value case List values when values.length < minValue) {
-        ctx.errorReporter.reportField('array.minLength', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
 
   static CompiledValidatorFn _compileArrayMaxLength(
       int maxValue, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['array.maxLength']!
-            .replaceAll('{max}', maxValue.toString());
+    final message = _Message('array.maxLength', customMsg, {'max': maxValue});
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value case List values when values.length > maxValue) {
-        ctx.errorReporter.reportField('array.maxLength', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
 
   static CompiledValidatorFn _compileArrayFixedLength(
       int count, String? customMsg) {
-    final msg = customMsg ??
-        mappedErrors['array.fixedLength']!
-            .replaceAll('{length}', count.toString());
+    final message = _Message('array.fixedLength', customMsg, {'length': count});
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value case List values when values.length != count) {
-        ctx.errorReporter.reportField('array.fixedLength', field, msg);
+        message.report(ctx.errorReporter, field);
       }
     };
   }
@@ -2035,7 +1990,7 @@ class SchemaCompiler {
   // ---------------------------------------------------------------------------
   static CompiledValidatorFn _compileFlattenedPure(
     List<_FlatField> fields,
-    String rootObjectMsg,
+    _Message rootObjectMsg,
     SimpleErrorReporter? reporter,
   ) {
     final currentField = VineField('', null);
@@ -2059,7 +2014,7 @@ class SchemaCompiler {
     final fValidators = List<CompiledValidatorFn?>.generate(
         totalFields, (i) => fields[i].validator,
         growable: false);
-    final fObjectMsgs = List<String?>.generate(
+    final fObjectMsgs = List<_Message?>.generate(
         totalFields, (i) => fields[i].objectMsg,
         growable: false);
     final fObjectFields = List<VineField?>.generate(totalFields,
@@ -2068,7 +2023,7 @@ class SchemaCompiler {
     final fInlineKinds = List<_InlineKind>.generate(
         totalFields, (i) => fields[i].inlineKind,
         growable: false);
-    final fInlineMsgs = List<String?>.generate(
+    final fInlineMsgs = List<_Message?>.generate(
         totalFields, (i) => fields[i].inlineMsg,
         growable: false);
     final fSkips = List<int?>.generate(
@@ -2082,7 +2037,7 @@ class SchemaCompiler {
       final VineErrorReporter er = rp ?? ctx.errorReporter;
       final data = field.value;
       if (data is! Map) {
-        er.reportField('object', field, rootObjectMsg);
+        rootObjectMsg.report(er, field);
         return;
       }
 
@@ -2105,7 +2060,7 @@ class SchemaCompiler {
             }
             currentField.name = key;
             currentField.enter(fieldStack[depth]);
-            er.reportField('object', currentField, fObjectMsgs[i]!);
+            fObjectMsgs[i]!.report(er, currentField);
             return;
           }
           mapStack[depth + 1] = raw;
@@ -2122,7 +2077,7 @@ class SchemaCompiler {
               currentField.name = key;
               currentField.value = v;
               currentField.enter(fieldStack[depth]);
-              er.reportField('string', currentField, fInlineMsgs[i]!);
+              fInlineMsgs[i]!.report(er, currentField);
               return;
             }
           case _InlineKind.optionalString:
@@ -2134,7 +2089,7 @@ class SchemaCompiler {
               currentField.name = key;
               currentField.value = raw;
               currentField.enter(fieldStack[depth]);
-              er.reportField('string', currentField, fInlineMsgs[i]!);
+              fInlineMsgs[i]!.report(er, currentField);
               return;
             }
           case _InlineKind.nullableString:
@@ -2147,7 +2102,7 @@ class SchemaCompiler {
               currentField.value =
                   (raw == null && !map.containsKey(key)) ? _missingValue : raw;
               currentField.enter(fieldStack[depth]);
-              er.reportField('string', currentField, fInlineMsgs[i]!);
+              fInlineMsgs[i]!.report(er, currentField);
               return;
             }
           case _InlineKind.closureCall:
@@ -2183,7 +2138,7 @@ class SchemaCompiler {
         if (!_isObjectRecursivelyPure(child)) return null;
 
         final objectRule = child.rules.whereType<VineObjectRule>().firstOrNull;
-        final objectMsg = objectRule?.message ?? mappedErrors['object']!;
+        final objectMsg = _Message('object', objectRule?.message);
         final nested = _flattenPureObject(child, depth + 1);
         if (nested == null) return null;
 
@@ -2213,24 +2168,37 @@ class _ObjectShape {
   bool isFlatAndPure = false;
 }
 
-class _ChainType {
+class _Message {
   final String rule;
-  final String message;
+  final String? custom;
+  final Map<String, dynamic> options;
+
+  const _Message(this.rule, [this.custom, this.options = const {}]);
+
+  void report(VineErrorReporter reporter, VineFieldContext field) {
+    final text = field.isUnion
+        ? custom ?? mappedErrors[rule]!
+        : reporter.format(rule, field, custom, options);
+    reporter.reportField(rule, field, text);
+  }
+}
+
+class _ChainType {
+  final _Message message;
   final bool isOptional;
   final bool isNullable;
   final List<VineRule> chainedRules;
 
-  _ChainType(this.rule, this.message, List<VineRule> guards, this.chainedRules)
+  _ChainType(this.message, List<VineRule> guards, this.chainedRules)
       : isOptional = guards.any((r) => r is VineOptionalRule),
         isNullable = guards.any((r) => r is VineNullableRule);
 }
 
 class _StringConstraint {
-  final String rule;
-  final String message;
+  final _Message message;
   final bool Function(String value) accepts;
 
-  const _StringConstraint(this.rule, this.message, this.accepts);
+  const _StringConstraint(this.message, this.accepts);
 }
 
 class _StringStep {
@@ -2242,11 +2210,10 @@ class _StringStep {
 }
 
 class _NumberConstraint {
-  final String rule;
-  final String message;
+  final _Message message;
   final bool Function(num value) accepts;
 
-  const _NumberConstraint(this.rule, this.message, this.accepts);
+  const _NumberConstraint(this.message, this.accepts);
 }
 
 class _CompiledGroupRule {
@@ -2263,9 +2230,9 @@ class _FlatField {
   final CompiledValidatorFn? validator;
   final bool needsSafeNull;
   final bool isObjectCheck;
-  final String? objectMsg;
+  final _Message? objectMsg;
   final _InlineKind inlineKind;
-  final String? inlineMsg;
+  final _Message? inlineMsg;
   final int? fieldsToSkipWhenMissing;
 
   _FlatField.leaf(this.key, this.depth, this.validator, this.needsSafeNull,

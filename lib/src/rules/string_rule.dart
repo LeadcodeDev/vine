@@ -114,11 +114,13 @@ final class VineIpAddressRule implements VineRule {
 
   const VineIpAddressRule(this.version, this.message);
 
+  String get versionLabel => version == null ? 'IP' : 'IPv${version!.value}';
+
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
     if (field.value case String value when !value.isIP(version?.value)) {
-      final error = ctx.errorReporter.format('ipAddress', field, message,
-          {'version': version ?? IpAddressVersion.values});
+      final error = ctx.errorReporter
+          .format('ipAddress', field, message, {'version': versionLabel});
       ctx.errorReporter.reportField('ipAddress', field, error);
     }
   }
