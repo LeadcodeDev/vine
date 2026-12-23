@@ -1370,8 +1370,7 @@ class SchemaCompiler {
     return switch (rule) {
       // === String rules ===
       VineStringRule() => _compileStringTypeCheck(rule.message),
-      VineConfirmedRule() =>
-        _compileConfirmed(rule.targetField, rule.include, rule.message),
+      VineConfirmedRule() => (ctx, field) => rule.handle(ctx, field),
       VineTrimRule() => _trim,
       VineUpperCaseRule() => _upperCase,
       VineLowerCaseRule() => _lowerCase,
@@ -1596,30 +1595,6 @@ class SchemaCompiler {
     return (VineValidationContext ctx, VineFieldContext field) {
       if (field.value is! String) {
         message.report(ctx.errorReporter, field);
-      }
-    };
-  }
-
-  static CompiledValidatorFn _compileConfirmed(
-      String? targetField, bool include, String? customMsg) {
-    return (VineValidationContext ctx, VineFieldContext field) {
-      final confirmedKey =
-          targetField ?? '${VineField.labelOf(field)}_confirmation';
-      final hasKey = ctx.data.containsKey(confirmedKey);
-
-      if (!hasKey) {
-        _Message('missingProperty', customMsg, {'field': confirmedKey})
-            .report(ctx.errorReporter, field);
-      }
-
-      final currentValue = ctx.data[confirmedKey];
-      if ((field.value as String) != currentValue) {
-        _Message('confirmed', customMsg, {'attemptedName': confirmedKey})
-            .report(ctx.errorReporter, field);
-      }
-
-      if (!include) {
-        ctx.data.remove(confirmedKey);
       }
     };
   }
