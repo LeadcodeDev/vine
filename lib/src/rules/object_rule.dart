@@ -28,9 +28,11 @@ final class VineObjectRule implements VineRule {
 
       currentField.reset(
           key, fieldValue.containsKey(key) ? fieldValue[key] : MissingValue());
+      final isRequiredObject = schema is VineObject &&
+          !(schema is VineObjectSchema && schema.isOptional);
       currentField.enter(field);
 
-      if (schema is VineObject && !fieldValue.containsKey(key)) {
+      if (isRequiredObject && !fieldValue.containsKey(key)) {
         final error = ctx.errorReporter.format('object', field, message, {});
         _reportObject(ctx, field, error);
       }
