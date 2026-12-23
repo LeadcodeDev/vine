@@ -105,16 +105,10 @@ final class VineRequiredIfAnyMissingRule implements VineRule {
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
     final currentContext = ctx.getFieldContext(field.customKeys);
-    bool hasMatch = false;
+    final hasMissing =
+        values.any((value) => !currentContext.containsKey(value));
 
-    for (final value in values) {
-      if (currentContext.containsKey(value)) {
-        hasMatch = true;
-        break;
-      }
-    }
-
-    if (!hasMatch && _isAbsent(field)) {
+    if (hasMissing && _isAbsent(field)) {
       final error =
           ctx.errorReporter.format('requiredIfMissingAny', field, null, {});
       ctx.errorReporter.reportField('requiredIfMissingAny', field, error);
