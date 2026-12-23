@@ -208,27 +208,36 @@ class SchemaCompiler {
           return;
         }
 
-        final resultMap = Map<String, dynamic>.of(templateMap);
+        final reusable = _isReusable(fieldValue, length);
+        var copy = reusable ? null : Map<String, dynamic>.of(templateMap);
+        int knownKeys = 0;
         final parentKeys = field.customKeys;
 
         for (int i = 0; i < length; i++) {
           final key = keys[i];
-          final raw = fieldValue[key];
+          final raw = _read(fieldValue, key);
+          if (!identical(raw, _missingValue)) knownKeys++;
           currentField.name = key;
-          currentField.value = (raw == null && !fieldValue.containsKey(key))
-              ? _missingValue
-              : raw;
+          currentField.value = raw;
           currentField.canBeContinue = true;
 
           _copyKeys(currentField.customKeys, parentKeys);
 
           compiledChildren[i](ctx, currentField);
-          _store(resultMap, key, currentField.value);
+          final value = currentField.value;
+          if (copy != null) {
+            _store(copy, key, value);
+          } else if (!identical(value, raw)) {
+            copy = _copyWithChange(fieldValue, key, value);
+          }
 
           if (ctx.errorReporter.hasError) break;
         }
 
-        field.mutate(resultMap);
+        if (reusable && fieldValue.length != knownKeys) {
+          copy = _copyKnownKeys(copy ?? fieldValue, templateMap, keys);
+        }
+        if (copy != null) field.mutate(copy);
       };
     }
 
@@ -264,16 +273,17 @@ class SchemaCompiler {
           return;
         }
 
-        final resultMap = Map<String, dynamic>.of(templateMap);
+        final reusable = _isReusable(fieldValue, length);
+        var copy = reusable ? null : Map<String, dynamic>.of(templateMap);
+        int knownKeys = 0;
         final parentKeysLength = field.customKeys.length;
 
         for (int i = 0; i < length; i++) {
           final key = keys[i];
-          final raw = fieldValue[key];
+          final raw = _read(fieldValue, key);
+          if (!identical(raw, _missingValue)) knownKeys++;
           currentField.name = key;
-          currentField.value = (raw == null && !fieldValue.containsKey(key))
-              ? _missingValue
-              : raw;
+          currentField.value = raw;
           currentField.canBeContinue = true;
           _copyKeys(currentField.customKeys, field.customKeys);
 
@@ -286,18 +296,27 @@ class SchemaCompiler {
           }
 
           compiledChildren[i](ctx, currentField);
-          _store(resultMap, key, currentField.value);
+          final value = currentField.value;
+          if (copy != null) {
+            _store(copy, key, value);
+          } else if (!identical(value, raw)) {
+            copy = _copyWithChange(fieldValue, key, value);
+          }
 
           if (ctx.errorReporter.hasError) break;
         }
 
         _resizeKeys(field.customKeys, parentKeysLength);
-        field.mutate(resultMap);
+        if (reusable && fieldValue.length != knownKeys) {
+          copy = _copyKnownKeys(copy ?? fieldValue, templateMap, keys);
+        }
+        if (copy != null) field.mutate(copy);
       };
     }
 
     // Generic path: with prepended rules, groups, or transforms
     final genericTemplateMap = <String, dynamic>{for (final k in keys) k: null};
+    final alwaysCopies = hasGroups || hasTransforms;
 
     return (VineValidationContext ctx, VineFieldContext field) {
       // Run prepended rules (nullable, optional, requiredIf*)
@@ -314,15 +333,17 @@ class SchemaCompiler {
         return;
       }
 
-      final resultMap = Map<String, dynamic>.of(genericTemplateMap);
+      final reusable = !alwaysCopies && _isReusable(fieldValue, length);
+      var copy = reusable ? null : Map<String, dynamic>.of(genericTemplateMap);
+      int knownKeys = 0;
       final parentKeysLength = field.customKeys.length;
 
       for (int i = 0; i < length; i++) {
         final key = keys[i];
-        final raw = fieldValue[key];
+        final raw = _read(fieldValue, key);
+        if (!identical(raw, _missingValue)) knownKeys++;
         currentField.name = key;
-        currentField.value =
-            (raw == null && !fieldValue.containsKey(key)) ? _missingValue : raw;
+        currentField.value = raw;
         currentField.canBeContinue = true;
         currentField.isUnion = false;
         _copyKeys(currentField.customKeys, field.customKeys);
@@ -341,12 +362,22 @@ class SchemaCompiler {
         }
 
         compiledChildren[i](ctx, currentField);
-        _store(resultMap, key, currentField.value);
+        final value = currentField.value;
+        if (copy != null) {
+          _store(copy, key, value);
+        } else if (!identical(value, raw)) {
+          copy = _copyWithChange(fieldValue, key, value);
+        }
 
         if (ctx.errorReporter.hasError) break;
       }
 
       _resizeKeys(field.customKeys, parentKeysLength);
+
+      if (reusable && fieldValue.length != knownKeys) {
+        copy = _copyKnownKeys(copy ?? fieldValue, genericTemplateMap, keys);
+      }
+      if (copy == null) return;
 
       // Run compiled group rules
       for (int g = 0; g < compiledGroups.length; g++) {
@@ -366,7 +397,7 @@ class SchemaCompiler {
             _copyKeys(currentField.customKeys, field.customKeys);
 
             groupChildren[j](ctx, currentField);
-            _store(resultMap, key, currentField.value);
+            _store(copy, key, currentField.value);
 
             if (ctx.errorReporter.hasError) {
               break;
@@ -377,7 +408,7 @@ class SchemaCompiler {
         }
       }
 
-      field.mutate(resultMap);
+      field.mutate(copy);
 
       // Run transform rules
       for (int t = 0; t < transformRules.length; t++) {
@@ -387,6 +418,32 @@ class SchemaCompiler {
   }
 
   static final _missingValue = MissingValue();
+
+  @pragma('vm:prefer-inline')
+  static dynamic _read(Map source, String key) {
+    final value = source[key];
+    return value == null && !source.containsKey(key) ? _missingValue : value;
+  }
+
+  @pragma('vm:prefer-inline')
+  static bool _isReusable(Map source, int knownKeys) =>
+      source.length <= knownKeys && source is Map<String, dynamic>;
+
+  static Map<String, dynamic> _copyWithChange(
+      Map source, String key, dynamic value) {
+    final copy = Map<String, dynamic>.of(source as Map<String, dynamic>);
+    _store(copy, key, value);
+    return copy;
+  }
+
+  static Map<String, dynamic> _copyKnownKeys(
+      Map source, Map<String, dynamic> template, List<String> keys) {
+    final copy = Map<String, dynamic>.of(template);
+    for (final key in keys) {
+      _store(copy, key, _read(source, key));
+    }
+    return copy;
+  }
 
   static void _store(Map<String, dynamic> map, String key, dynamic value) {
     if (value is MissingValue) {
@@ -906,23 +963,33 @@ class SchemaCompiler {
           return;
         }
 
-        final resultMap = Map<String, dynamic>.of(templateMap);
+        final reusable = _isReusable(fv, length);
+        var copy = reusable ? null : Map<String, dynamic>.of(templateMap);
+        int knownKeys = 0;
 
         for (int i = 0; i < length; i++) {
           final key = keys[i];
+          final raw = fv[key] ?? _missingValue;
+          if (!identical(raw, _missingValue)) knownKeys++;
           currentField.name = key;
-          currentField.value = fv[key] ?? _missingValue;
+          currentField.value = raw;
           currentField.canBeContinue = true;
 
           compiledChildren[i](ctx, currentField);
-          _store(resultMap, key, currentField.value);
-
-          if (ctx.errorReporter.hasError) {
-            break;
+          final value = currentField.value;
+          if (copy != null) {
+            _store(copy, key, value);
+          } else if (!identical(value, raw) || identical(raw, _missingValue)) {
+            copy = _copyWithChange(fv, key, value);
           }
+
+          if (ctx.errorReporter.hasError) return;
         }
 
-        field.mutate(resultMap);
+        if (reusable && fv.length != knownKeys) {
+          copy = _copyKnownKeys(copy ?? fv, templateMap, keys);
+        }
+        if (copy != null) field.mutate(copy);
       };
     }
 
@@ -934,25 +1001,33 @@ class SchemaCompiler {
         return;
       }
 
-      final resultMap = Map<String, dynamic>.of(templateMap);
+      final reusable = _isReusable(fv, length);
+      var copy = reusable ? null : Map<String, dynamic>.of(templateMap);
+      int knownKeys = 0;
 
       for (int i = 0; i < length; i++) {
         final key = keys[i];
-        final raw = fv[key];
+        final raw = _read(fv, key);
+        if (!identical(raw, _missingValue)) knownKeys++;
         currentField.name = key;
-        currentField.value =
-            (raw == null && !fv.containsKey(key)) ? _missingValue : raw;
+        currentField.value = raw;
         currentField.canBeContinue = true;
 
         compiledChildren[i](ctx, currentField);
-        _store(resultMap, key, currentField.value);
-
-        if (ctx.errorReporter.hasError) {
-          break;
+        final value = currentField.value;
+        if (copy != null) {
+          _store(copy, key, value);
+        } else if (!identical(value, raw)) {
+          copy = _copyWithChange(fv, key, value);
         }
+
+        if (ctx.errorReporter.hasError) return;
       }
 
-      field.mutate(resultMap);
+      if (reusable && fv.length != knownKeys) {
+        copy = _copyKnownKeys(copy ?? fv, templateMap, keys);
+      }
+      if (copy != null) field.mutate(copy);
     };
   }
 
@@ -1003,7 +1078,7 @@ class SchemaCompiler {
       }
 
       if (field.value case List values) {
-        final result = List<dynamic>.filled(values.length, null);
+        List<dynamic>? copy;
         final parentKeys = field.customKeys;
         final baseLength = parentKeys.length;
         final elementKeys = currentField.customKeys;
@@ -1018,7 +1093,8 @@ class SchemaCompiler {
 
         for (int i = 0; i < values.length; i++) {
           currentField.name = field.name;
-          currentField.value = values[i];
+          final raw = values[i];
+          currentField.value = raw;
           currentField.canBeContinue = true;
           currentField.isUnion = false;
           final keys = currentField.customKeys;
@@ -1032,9 +1108,14 @@ class SchemaCompiler {
           }
 
           compiledElement(ctx, currentField);
-          result[i] = currentField.value;
+          final value = currentField.value;
+          if (copy != null) {
+            copy[i] = value;
+          } else if (!identical(value, raw)) {
+            copy = List<dynamic>.of(values, growable: false)..[i] = value;
+          }
         }
-        field.mutate(result);
+        if (copy != null) field.mutate(copy);
         return;
       }
 
