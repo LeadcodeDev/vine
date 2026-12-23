@@ -3,8 +3,6 @@ import 'package:vine/src/exceptions/validation_exception.dart';
 import 'package:vine/src/field.dart';
 import 'package:vine/src/mapped_errors.dart';
 
-final _placeholderRegex = RegExp(r'\{(\w+)\}');
-
 class SimpleErrorReporter implements VineErrorReporter {
   final Map<String, String> _errorMessages;
 
@@ -32,16 +30,49 @@ class SimpleErrorReporter implements VineErrorReporter {
     final String template =
         message ?? _errorMessages[name] ?? mappedErrors[rule]!;
 
-    if (!template.contains('{')) return template;
+    int open = template.indexOf('{');
+    if (open == -1) return template;
 
-    return template.replaceAllMapped(_placeholderRegex, (match) {
-      final key = match.group(1)!;
-      if (options.containsKey(key)) return options[key].toString();
-      if (key == 'name') return name;
-      if (key == 'value') return field.value.toString();
-      return match.group(0)!;
-    });
+    String text = '';
+    int copied = 0;
+    while (open != -1) {
+      final close = _placeholderEnd(template, open + 1);
+      if (close == -1) {
+        open = template.indexOf('{', open + 1);
+        continue;
+      }
+
+      final key = template.substring(open + 1, close);
+      final isOption = options.containsKey(key);
+      if (isOption || key == 'name' || key == 'value') {
+        final content = isOption
+            ? options[key]
+            : key == 'name'
+                ? name
+                : field.value;
+        text = '$text${template.substring(copied, open)}$content';
+        copied = close + 1;
+      }
+      open = template.indexOf('{', close + 1);
+    }
+
+    return '$text${template.substring(copied)}';
   }
+
+  static int _placeholderEnd(String template, int start) {
+    for (int i = start; i < template.length; i++) {
+      final codeUnit = template.codeUnitAt(i);
+      if (codeUnit == 0x7D) return i == start ? -1 : i;
+      if (!_isWordText(codeUnit)) return -1;
+    }
+    return -1;
+  }
+
+  static bool _isWordText(int codeUnit) =>
+      (codeUnit >= 0x61 && codeUnit <= 0x7A) ||
+      (codeUnit >= 0x41 && codeUnit <= 0x5A) ||
+      (codeUnit >= 0x30 && codeUnit <= 0x39) ||
+      codeUnit == 0x5F;
 
   @override
   void report(String rule, List<String> keys, String message) {
