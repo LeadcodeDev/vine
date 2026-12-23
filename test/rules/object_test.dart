@@ -127,7 +127,7 @@ void main() {
       });
 
       final validator = vine.compile(vine.object({
-        'user': userSchema.optional(),
+        'user': userSchema,
         'roles': vine.array(roleSchema),
       }));
 

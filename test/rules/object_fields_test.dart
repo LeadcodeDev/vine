@@ -84,6 +84,7 @@ void main() {
       final cases = <String, VineSchema>{
         'string': vine.string().optional(),
         'array': vine.array(vine.string()).optional(),
+        'object': vine.object({'k': vine.string()}).optional(),
         'any': vine.any().optional(),
       };
 
@@ -123,6 +124,138 @@ void main() {
 
         expect(run(schema, input), {'name': 'root', 'sub': {}});
         expect(input, {'name': 'root', 'sub': {}});
+      });
+    });
+
+    group('$mode: optional object', () {
+      VineObject address() =>
+          vine.object({'city': vine.string(), 'zip': vine.number()}).optional();
+
+      Object? rulesOf(VineSchema schema, Map<String, dynamic> data) {
+        try {
+          run(schema, data);
+          return null;
+        } on VineValidationException catch (error) {
+          return (error.message['errors'] as List)
+              .map((item) => (item as Map)['rule'])
+              .toList();
+        }
+      }
+
+      test('is absent from the result when left out', () {
+        final schema = vine.object({'address': address()});
+        expect(run(schema, {}), {});
+      });
+
+      test('still validates and converts a present value', () {
+        final schema = vine.object({'address': address()});
+        expect(
+            run(schema, {
+              'address': {'city': 'Paris', 'zip': '75001'}
+            }),
+            {
+              'address': {'city': 'Paris', 'zip': 75001}
+            });
+        expect(
+            rulesOf(schema, {
+              'address': {'city': 1, 'zip': 1}
+            }),
+            ['string']);
+        expect(rulesOf(schema, {'address': 'Paris'}), ['object']);
+      });
+
+      test('rejects null unless it is also nullable', () {
+        expect(rulesOf(vine.object({'address': address()}), {'address': null}),
+            ['object']);
+
+        final both = vine.object({'address': address().nullable()});
+        expect(run(both, {'address': null}), {'address': null});
+        expect(run(both, {}), {});
+      });
+
+      test('can be left out of a transformed object', () {
+        final schema = vine.object({
+          'address': address(),
+          'after': vine.string(),
+        }).transform((ctx, field) => field.value);
+        expect(run(schema, {'after': 'x'}), {'after': 'x'});
+        expect(rulesOf(schema, {'after': 1}), ['string']);
+      });
+
+      test('can be left out of a nested object and of a list element', () {
+        final schema = vine.object({
+          'user': vine.object({'name': vine.string(), 'address': address()}),
+          'rows': vine.array(vine.object({'address': address()})),
+        });
+        final data = <String, dynamic>{
+          'user': <String, dynamic>{'name': 'a'},
+          'rows': [<String, dynamic>{}],
+        };
+        expect(run(schema, data), data);
+      });
+
+      test('can contain another optional object', () {
+        final schema = vine.object({
+          'user': vine.object({'address': address()}).optional(),
+        });
+        expect(run(schema, {}), {});
+        expect(run(schema, {'user': <String, dynamic>{}}), {'user': {}});
+      });
+
+      test('fields that follow the missing object are still validated', () {
+        final schema = vine.object({
+          'user': vine.object({
+            'name': vine.string(),
+            'home': vine.object({'city': vine.string()}),
+          }).optional(),
+          'other': vine.object({'id': vine.string()}),
+          'after': vine.string(),
+        });
+        expect(
+            run(schema, {
+              'other': {'id': 'x'},
+              'after': 'y'
+            }),
+            {
+              'other': {'id': 'x'},
+              'after': 'y'
+            });
+        expect(
+            rulesOf(schema, {
+              'other': {'id': 1},
+              'after': 'y'
+            }),
+            ['string']);
+        expect(
+            rulesOf(schema, {
+              'user': {'name': 'a'},
+              'other': {'id': 'x'},
+              'after': 'y'
+            }),
+            contains('object'));
+        expect(rulesOf(schema, {'user': null, 'other': {}, 'after': 'y'}),
+            ['object']);
+      });
+
+      test('works with the object used on its own', () {
+        expect(
+            run(address(), {'city': 'a', 'zip': '1'}), {'city': 'a', 'zip': 1});
+      });
+
+      test('a required object left out is still rejected', () {
+        VineObject parent() => vine.object({
+              'address': vine.object({'city': vine.string()}),
+            });
+        expect(rulesOf(parent(), {}), contains('object'));
+        expect(rulesOf(parent().transform((ctx, field) => field.value), {}),
+            ['object', 'object']);
+        expect(
+            rulesOf(
+                vine.object({
+                  'address': vine.object({'city': vine.string()}).nullable()
+                }),
+                {}),
+            contains('object'));
       });
     });
 
@@ -170,4 +303,10 @@ void main() {
       });
     });
   }
+
+  test('a compiled optional object of strings is returned without a copy', () {
+    final address = vine.object({'city': vine.string()}).optional();
+    final data = <String, dynamic>{'city': 'Paris'};
+    expect(vine.compile(address).validate(data), same(data));
+  });
 }
