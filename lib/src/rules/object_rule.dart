@@ -11,7 +11,7 @@ final class VineObjectRule implements VineRule {
     final fieldValue = field.value;
     if (fieldValue is! Map) {
       final error = ctx.errorReporter.format('object', field, message, {});
-      ctx.errorReporter.report('object', field.customKeys, error);
+      _reportObject(ctx, field, error);
 
       return;
     }
@@ -19,7 +19,6 @@ final class VineObjectRule implements VineRule {
     final Map<String, dynamic> resultMap = {};
     bool shouldBreak = false;
     final currentField = VineField('', null);
-    final parentKeysLength = field.customKeys.length;
 
     for (final entry in payload.entries) {
       if (shouldBreak) break;
@@ -29,19 +28,11 @@ final class VineObjectRule implements VineRule {
 
       currentField.reset(
           key, fieldValue.containsKey(key) ? fieldValue[key] : MissingValue());
-      currentField.customKeys.addAll(field.customKeys);
+      currentField.enter(field);
 
-      switch (schema) {
-        case VineArray():
-          field.customKeys.add(key);
-        case VineObject():
-          if (!fieldValue.containsKey(key)) {
-            final error =
-                ctx.errorReporter.format('object', field, message, {});
-            ctx.errorReporter.report('object', field.customKeys, error);
-          }
-          currentField.customKeys.add(key);
-          field.customKeys.add(key);
+      if (schema is VineObject && !fieldValue.containsKey(key)) {
+        final error = ctx.errorReporter.format('object', field, message, {});
+        _reportObject(ctx, field, error);
       }
 
       schema.parse(ctx, currentField);
@@ -52,8 +43,15 @@ final class VineObjectRule implements VineRule {
       shouldBreak = ctx.errorReporter.hasError;
     }
 
-    field.customKeys.length = parentKeysLength;
-
     field.mutate(resultMap);
+  }
+
+  static void _reportObject(
+      VineValidationContext ctx, VineFieldContext field, String error) {
+    if (field.name.isEmpty && field.customKeys.isEmpty) {
+      ctx.errorReporter.report('object', const [], error);
+    } else {
+      ctx.errorReporter.reportField('object', field, error);
+    }
   }
 }

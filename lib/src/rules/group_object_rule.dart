@@ -12,7 +12,6 @@ final class VineObjectGroupRule implements VineRule {
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
     if (fn(ctx.data as Map<String, dynamic>)) {
-      field.customKeys.add(field.name);
       VineObjectRule(object, null).handle(ctx, field);
     }
   }
