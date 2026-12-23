@@ -53,7 +53,7 @@ void main() {
     ),
     'requiredIfMissingAny': (
       (schema) => schema.requiredIfAnyMissing(['a', 'b']),
-      {},
+      {'a': 'x'},
       present
     ),
   };
@@ -101,6 +101,17 @@ void main() {
         if (type != 'any') expect(errorsOf(field, {}), isNotEmpty);
       });
     }
+
+    test('requiredIfAnyMissing applies from the first missing field ($mode)',
+        () {
+      VineString field() =>
+          vine.string().optional().requiredIfAnyMissing(['a', 'b']);
+
+      expect(errorsOf(field(), {}), ['requiredIfMissingAny f']);
+      expect(errorsOf(field(), {'a': 'x'}), ['requiredIfMissingAny f']);
+      expect(errorsOf(field(), {'b': 'x'}), ['requiredIfMissingAny f']);
+      expect(errorsOf(field(), present), isEmpty);
+    });
 
     test('requiredIfExist applies to an absent field in a list ($mode)', () {
       final schema = vine.object({

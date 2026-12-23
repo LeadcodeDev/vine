@@ -796,8 +796,11 @@ void main() {
             throwsA(isA<VineValidationException>()));
       });
 
-      test('can be optional when required fields has one or many exists', () {
-        final payload = <String, dynamic>{'firstField': 'foo'};
+      test('can be optional when every listed field exists', () {
+        final payload = <String, dynamic>{
+          'firstField': 'foo',
+          'secondField': 'bar',
+        };
 
         final validator = vine.compile(vine.object({
           'field': vine
