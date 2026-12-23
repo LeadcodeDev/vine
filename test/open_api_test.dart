@@ -110,4 +110,86 @@ void main() async {
           }
         }));
   });
+
+  group('required fields', () {
+    Map<String, dynamic> schemaOf(VineSchema schema) =>
+        vine.openApi.report(schemas: {'S': schema})['components']['schemas']
+            ['S'];
+
+    test('optional fields are not listed as required', () {
+      final optionals = <String, VineSchema>{
+        'string': vine.string().optional(),
+        'number': vine.number().optional(),
+        'boolean': vine.boolean().optional(),
+        'any': vine.any().optional(),
+        'date': vine.date().optional(),
+        'enum': vine.enumerate(MyEnum.values).optional(),
+        'array': vine.array(vine.string()).optional(),
+        'object': vine.object({'k': vine.string()}).optional(),
+      };
+      final result =
+          schemaOf(vine.object({...optionals, 'name': vine.string()}));
+
+      expect(result['required'], ['name']);
+      for (final key in optionals.keys.where((key) => key != 'object')) {
+        expect(result['properties'][key], isNot(contains('required')),
+            reason: key);
+      }
+      expect(result['properties']['object']['required'], ['k']);
+    });
+
+    test('optional fields stay optional in a compiled validator', () {
+      final validator = vine.compile(vine.object({
+        'name': vine.string().optional(),
+        'id': vine.number(),
+      }));
+
+      expect(schemaOf(validator.schema)['required'], ['id']);
+    });
+
+    test('a nested object is required and keeps its own required fields', () {
+      final result = schemaOf(vine.object({
+        'user': vine.object({
+          'name': vine.string(),
+          'address': vine.object({'city': vine.string()}),
+          'age': vine.number().optional(),
+        }),
+        'empty': vine.object({}),
+      }));
+
+      expect(result['required'], ['user', 'empty']);
+      final user = result['properties']['user'];
+      expect(user['required'], ['name', 'address']);
+      expect(user['properties']['address']['required'], ['city']);
+      expect(result['example'], {
+        'user': {
+          'name': 'foo',
+          'address': {'city': 'foo'},
+          'age': 0,
+        },
+        'empty': {},
+      });
+    });
+
+    test('objects in a list or a union keep their required fields', () {
+      final item = vine.object({'k': vine.string()});
+      final result = schemaOf(vine.object({
+        'list': vine.array(item),
+        'union': vine.union([item, vine.string()]),
+      }));
+
+      expect(result['properties']['list']['items']['required'], ['k']);
+      final variants = result['properties']['union']['oneOf'] as List;
+      expect(variants.first['required'], ['k']);
+      expect(variants.last, isNot(contains('required')));
+    });
+  });
+
+  test('a number with a single bound has a valid example', () {
+    expect(vine.number().min(3).introspect(),
+        {'type': 'number', 'required': true, 'example': 3.5, 'minimum': 3});
+    expect(vine.number().max(3).introspect(),
+        {'type': 'number', 'required': true, 'example': 2.5, 'maximum': 3});
+    expect(vine.number().integer().min(3).introspect()['example'], 4);
+  });
 }
