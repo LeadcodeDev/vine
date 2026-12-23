@@ -91,8 +91,7 @@ final class VineNumberSchema extends RuleParser implements VineNumber {
 
   @override
   VineNumber optional() {
-    super.rules = [VineOptionalRule(), ...rules];
-    super.isOptional = true;
+    super.makeOptional();
     return this;
   }
 

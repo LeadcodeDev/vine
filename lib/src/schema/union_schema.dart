@@ -44,8 +44,7 @@ final class VineUnionSchema extends RuleParser implements VineUnion {
 
   @override
   VineUnion optional() {
-    super.rules = [VineOptionalRule(), ...rules];
-    super.isOptional = true;
+    super.makeOptional();
     return this;
   }
 

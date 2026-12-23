@@ -445,7 +445,7 @@ void main() {
           final input = {...data}..remove('f');
           final before = {...input};
 
-          expect(ruleOf(schema(), input), 'object');
+          expect(ruleOf(schema(), input), rule);
           expect(input, before);
         });
 

@@ -72,8 +72,7 @@ final class VineArraySchema extends RuleParser implements VineArray {
 
   @override
   VineArray optional() {
-    super.rules = [VineOptionalRule(), ...rules];
-    super.isOptional = true;
+    super.makeOptional();
     return this;
   }
 
