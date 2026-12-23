@@ -44,7 +44,7 @@ final class VineUnionSchema extends RuleParser implements VineUnion {
 
   @override
   VineUnion optional() {
-    super.rules = [VineOptionalRule(), ...rules];
+    super.makeOptional();
     return this;
   }
 
@@ -76,7 +76,7 @@ final class VineUnionSchema extends RuleParser implements VineUnion {
       'oneOf': _schemas.map((element) {
         final schema = element.introspect();
 
-        schema.remove('required');
+        if (schema['required'] is bool) schema.remove('required');
         schema['title'] = switch (element) {
           VineString() => 'StringRule',
           VineNumber() => 'NumberRule',

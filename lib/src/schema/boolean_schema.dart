@@ -40,7 +40,7 @@ final class VineBooleanSchema extends RuleParser implements VineBoolean {
 
   @override
   VineBoolean optional() {
-    super.rules = [VineOptionalRule(), ...rules];
+    super.makeOptional();
     return this;
   }
 

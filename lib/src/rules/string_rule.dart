@@ -2,6 +2,7 @@ import 'package:string_validator/string_validator.dart';
 import 'package:vine/src/contracts/rule.dart';
 import 'package:vine/src/contracts/schema.dart';
 import 'package:vine/src/contracts/vine.dart';
+import 'package:vine/src/field.dart';
 import 'package:vine/src/helper.dart';
 
 final europeanPhoneRegex =
@@ -113,11 +114,13 @@ final class VineIpAddressRule implements VineRule {
 
   const VineIpAddressRule(this.version, this.message);
 
+  String get versionLabel => version == null ? 'IP' : 'IPv${version!.value}';
+
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
     if (field.value case String value when !value.isIP(version?.value)) {
-      final error = ctx.errorReporter.format('ipAddress', field, message,
-          {'version': version ?? IpAddressVersion.values});
+      final error = ctx.errorReporter
+          .format('ipAddress', field, message, {'version': versionLabel});
       ctx.errorReporter.reportField('ipAddress', field, error);
     }
   }
@@ -250,8 +253,10 @@ final class VineConfirmedRule implements VineRule {
 
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
-    final confirmedKey = targetField ?? '${field.name}_confirmation';
-    final hasKey = ctx.data.containsKey(confirmedKey);
+    final confirmedKey =
+        targetField ?? '${VineField.labelOf(field)}_confirmation';
+    final siblings = ctx.getFieldContext(field.customKeys);
+    final hasKey = siblings.containsKey(confirmedKey);
 
     if (!hasKey) {
       final error = ctx.errorReporter
@@ -259,15 +264,15 @@ final class VineConfirmedRule implements VineRule {
       ctx.errorReporter.reportField('missingProperty', field, error);
     }
 
-    final currentValue = ctx.data[confirmedKey];
+    final currentValue = siblings[confirmedKey];
     if ((field.value as String) != currentValue) {
       final error = ctx.errorReporter
           .format('confirmed', field, message, {'attemptedName': confirmedKey});
       ctx.errorReporter.reportField('confirmed', field, error);
     }
 
-    if (!include) {
-      ctx.data.remove(confirmedKey);
+    if (!include && hasKey) {
+      siblings.remove(confirmedKey);
     }
   }
 }

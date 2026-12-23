@@ -72,7 +72,7 @@ final class VineArraySchema extends RuleParser implements VineArray {
 
   @override
   VineArray optional() {
-    super.rules = [VineOptionalRule(), ...rules];
+    super.makeOptional();
     return this;
   }
 
@@ -103,7 +103,7 @@ final class VineArraySchema extends RuleParser implements VineArray {
   Map<String, dynamic> introspect({String? name}) {
     final itemsSchema =
         rules.whereType<VineArrayRule>().firstOrNull?.schema.introspect();
-    itemsSchema?.remove('required');
+    if (itemsSchema?['required'] is bool) itemsSchema?.remove('required');
     final example = itemsSchema?['example'];
     itemsSchema?.remove('example');
 

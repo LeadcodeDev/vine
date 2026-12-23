@@ -789,7 +789,7 @@ void main() {
       ]);
     });
 
-    test('ends the path of a string with a rule with the key of its list', () {
+    test('puts the key of a list before the index of a string with a rule', () {
       final validator = vine.compile(
           vine.object({'tags': vine.array(vine.string().minLength(2))}));
 
@@ -798,7 +798,7 @@ void main() {
       });
 
       expect(paths, [
-        ['1', 'tags']
+        ['tags', '1']
       ]);
     });
 
@@ -830,8 +830,10 @@ void main() {
         'tags': ['a', 1, 'b', 2]
       });
 
-      expect(paths.map((path) => path.first), ['1', '3']);
-      expect(paths.map((path) => path.last), ['tags', 'tags']);
+      expect(paths, [
+        ['tags', '1'],
+        ['tags', '3']
+      ]);
     });
   });
 
@@ -857,21 +859,21 @@ void main() {
           vine.compile(vine.array(vine.string(message: 'text only')));
 
       expect(errorsOf(validator, ['a', 1]), [
-        {'message': 'text only', 'rule': 'string', 'field': '1.'}
+        {'message': 'text only', 'rule': 'string', 'field': '1'}
       ]);
     });
 
     test('rejects null at its index', () {
       final validator = vine.compile(vine.array(vine.string()));
 
-      expect(fieldsOf(validator, ['a', null, 'b']), ['1.']);
+      expect(fieldsOf(validator, ['a', null, 'b']), ['1']);
     });
 
     test('reports an element whose index is 300', () {
       final validator = vine.compile(vine.array(vine.string()));
       final data = [for (var i = 0; i <= 300; i++) i == 300 ? 0 : 'x'];
 
-      expect(fieldsOf(validator, data), ['300.']);
+      expect(fieldsOf(validator, data), ['300']);
     });
 
     test('puts the keys of the parent objects before the index', () {
@@ -885,7 +887,7 @@ void main() {
         }
       });
 
-      expect(fields, ['profile.1.tags', 'profile.2.tags']);
+      expect(fields, ['profile.tags.1', 'profile.tags.2']);
     });
 
     test('puts the index of the outer list before the index of the inner one',
@@ -897,7 +899,7 @@ void main() {
         ['b', 2, 'c', 3]
       ]);
 
-      expect(fields, ['1.1.', '1.3.']);
+      expect(fields, ['1.1', '1.3']);
     });
 
     test('reports the index of each call when a valid call comes between', () {
@@ -911,8 +913,8 @@ void main() {
         first,
         second
       ], [
-        ['2.'],
-        ['0.']
+        ['2'],
+        ['0']
       ]);
     });
 
@@ -930,7 +932,7 @@ void main() {
       final errors = errorsOf(validator, ['ab', 'c']);
 
       expect(errors.map((item) => (item['rule'], item['field'])),
-          [('minLength', '1.')]);
+          [('minLength', '1')]);
     });
 
     test('accepts null when the element is nullable', () {
@@ -990,7 +992,7 @@ void main() {
         null
       ]);
 
-      expect(fields, ['1.', '3.']);
+      expect(fields, ['1', '3']);
     });
 
     test('reports the elements in order, whatever is wrong with each', () {
@@ -1019,7 +1021,7 @@ void main() {
         }
       });
 
-      expect(fields, ['team.1.users']);
+      expect(fields, ['team.users.1']);
     });
 
     test('puts the indexes of the outer lists before the index', () {
@@ -1034,7 +1036,7 @@ void main() {
         ]
       ]);
 
-      expect(fields, ['0.0.1.']);
+      expect(fields, ['0.0.1']);
     });
 
     test('reports the index of each call when a valid call comes between', () {
@@ -1057,12 +1059,12 @@ void main() {
         first,
         second
       ], [
-        ['2.'],
-        ['0.']
+        ['2'],
+        ['0']
       ]);
     });
 
-    test('reports a field of an element by its key alone', () {
+    test('puts the index of the element before the key of its field', () {
       final validator = vine.compile(people());
 
       final errors = errorsOf(validator, [
@@ -1070,7 +1072,7 @@ void main() {
         {'n': 1}
       ]);
 
-      expect(errors.map((item) => item['field']), ['0.', 'n']);
+      expect(errors.map((item) => item['field']), ['0', '1.n']);
     });
 
     test('applies the rule of a field', () {

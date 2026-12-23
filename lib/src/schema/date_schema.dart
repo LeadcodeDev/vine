@@ -83,7 +83,7 @@ final class VineDateSchema extends RuleParser implements VineDate {
 
   @override
   VineDate optional() {
-    super.rules = [VineOptionalRule(), ...rules];
+    super.makeOptional();
     return this;
   }
 
