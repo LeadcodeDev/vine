@@ -113,10 +113,10 @@ Performance measured on compiled validators, single-threaded, Dart VM.
 
 | Benchmark                    | Throughput           |
 | ---------------------------- | -------------------- |
-| Flat Object                  | **19 974 505 ops/s** |
-| Nested Object                | **10 655 029 ops/s** |
-| Array Object                 | **16 560 668 ops/s** |
-| Large Array (10 000 objects) | **8 ms**             |
+| Flat Object                  | **20 342 270 ops/s** |
+| Nested Object                | **10 446 660 ops/s** |
+| Array Object                 | **17 033 161 ops/s** |
+| Large Array (10 000 objects) | **5 ms**             |
 
 > Benchmarks are available in the `benchmark/` directory. Run them with `dart run benchmark/<name>.dart`.
 
