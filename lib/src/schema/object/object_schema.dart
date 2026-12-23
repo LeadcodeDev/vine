@@ -84,13 +84,15 @@ final class VineObjectSchema extends RuleParser implements VineObject {
     final Map<String, dynamic> example = {};
 
     for (final entry in _properties.entries) {
-      final schema = entry.value.introspect();
+      final child = entry.value;
+      final schema = child.introspect();
       properties[entry.key] = schema;
 
-      if (schema['required'] ?? false) {
-        requiredFields.add(entry.key);
-        schema.remove('required');
-      }
+      final isRequired = child is VineObjectSchema
+          ? !child.isOptional
+          : schema['required'] == true;
+      if (isRequired) requiredFields.add(entry.key);
+      if (schema['required'] is bool) schema.remove('required');
 
       example[entry.key] = schema['example'] ??
           (schema['examples'] is List

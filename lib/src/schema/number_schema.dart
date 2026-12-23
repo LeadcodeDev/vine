@@ -92,6 +92,7 @@ final class VineNumberSchema extends RuleParser implements VineNumber {
   @override
   VineNumber optional() {
     super.rules = [VineOptionalRule(), ...rules];
+    super.isOptional = true;
     return this;
   }
 
@@ -152,13 +153,10 @@ final class VineNumberSchema extends RuleParser implements VineNumber {
             : 'number';
 
     // Validation de l'exemple
-    if (validations.containsKey('minimum') ||
-        validations.containsKey('maximum')) {
-      example = example.clamp(
-        validations['minimum'] ?? '-Infinity',
-        validations['maximum'] ?? 'Infinity',
-      );
-    }
+    final num? minimum = validations['minimum'];
+    final num? maximum = validations['maximum'];
+    if (minimum != null && example < minimum) example = minimum;
+    if (maximum != null && example > maximum) example = maximum;
 
     // Construction du schéma
     return {
