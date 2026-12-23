@@ -1,5 +1,6 @@
 import 'package:vine/src/contracts/vine.dart';
 import 'package:vine/src/exceptions/validation_exception.dart';
+import 'package:vine/src/field.dart';
 import 'package:vine/src/mapped_errors.dart';
 
 final _placeholderRegex = RegExp(r'\{(\w+)\}');
@@ -27,15 +28,16 @@ class SimpleErrorReporter implements VineErrorReporter {
   @override
   String format(String rule, VineFieldContext field, String? message,
       Map<String, dynamic> options) {
+    final name = VineField.labelOf(field);
     final String template =
-        message ?? _errorMessages[field.name] ?? mappedErrors[rule]!;
+        message ?? _errorMessages[name] ?? mappedErrors[rule]!;
 
     if (!template.contains('{')) return template;
 
     return template.replaceAllMapped(_placeholderRegex, (match) {
       final key = match.group(1)!;
       if (options.containsKey(key)) return options[key].toString();
-      if (key == 'name') return field.name;
+      if (key == 'name') return name;
       if (key == 'value') return field.value.toString();
       return match.group(0)!;
     });
