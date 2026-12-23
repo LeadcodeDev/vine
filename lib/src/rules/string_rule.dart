@@ -320,8 +320,7 @@ final class VineToCamelCaseRule implements VineRule {
       buffer.write(parts.first.toLowerCase());
 
       for (final part in parts.skip(1)) {
-        buffer.write(part[0].toUpperCase());
-        buffer.write(part.substring(1).toLowerCase());
+        buffer.write(capitalize(part));
       }
 
       field.mutate(buffer.toString());
@@ -370,8 +369,7 @@ final class VineToPascalCaseRule implements VineRule {
     final parts = (field.value as String).split(_wordSeparatorRegex);
 
     for (final part in parts) {
-      buffer.write(part[0].toUpperCase());
-      buffer.write(part.substring(1).toLowerCase());
+      buffer.write(capitalize(part));
     }
 
     field.mutate(buffer.toString());
@@ -384,9 +382,8 @@ final class VineToTitleCaseRule implements VineRule {
     final buffer = StringBuffer();
     final parts = (field.value as String).split(_wordSeparatorRegex);
 
-    for (final part in parts) {
-      buffer.write(part[0].toUpperCase());
-      buffer.write(part.substring(1).toLowerCase());
+    for (final part in parts.where((part) => part.isNotEmpty)) {
+      buffer.write(capitalize(part));
       buffer.write(' ');
     }
 
@@ -397,18 +394,8 @@ final class VineToTitleCaseRule implements VineRule {
 final class VineToSentenceCaseRule implements VineRule {
   @override
   void handle(VineValidationContext ctx, VineFieldContext field) {
-    final buffer = StringBuffer();
     final parts = (field.value as String).split(_wordSeparatorRegex);
-
-    buffer.write(parts.first[0].toUpperCase());
-    buffer.write(parts.first.substring(1).toLowerCase());
-
-    for (final part in parts.skip(1)) {
-      buffer.write(' ');
-      buffer.write(part.toLowerCase());
-    }
-
-    field.mutate(buffer.toString());
+    field.mutate(capitalize(parts.join(' ').trimLeft()));
   }
 }
 
@@ -418,9 +405,8 @@ final class VineToCapitalCaseRule implements VineRule {
     final buffer = StringBuffer();
     final parts = (field.value as String).split(_wordSeparatorRegex);
 
-    for (final part in parts) {
-      buffer.write(part[0].toUpperCase());
-      buffer.write(part.substring(1).toLowerCase());
+    for (final part in parts.where((part) => part.isNotEmpty)) {
+      buffer.write(capitalize(part));
       buffer.write(' ');
     }
 
