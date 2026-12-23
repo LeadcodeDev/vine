@@ -2022,8 +2022,7 @@ class SchemaCompiler {
       final parts = value.split(_wordSeparatorRegex);
       buffer.write(parts.first.toLowerCase());
       for (final part in parts.skip(1)) {
-        buffer.write(part[0].toUpperCase());
-        buffer.write(part.substring(1).toLowerCase());
+        buffer.write(capitalize(part));
       }
       field.mutate(buffer.toString());
     }
@@ -2055,8 +2054,7 @@ class SchemaCompiler {
     final buffer = StringBuffer();
     final parts = (field.value as String).split(_wordSeparatorRegex);
     for (final part in parts) {
-      buffer.write(part[0].toUpperCase());
-      buffer.write(part.substring(1).toLowerCase());
+      buffer.write(capitalize(part));
     }
     field.mutate(buffer.toString());
   }
@@ -2064,9 +2062,8 @@ class SchemaCompiler {
   static void _toTitleCase(VineValidationContext ctx, VineFieldContext field) {
     final buffer = StringBuffer();
     final parts = (field.value as String).split(_wordSeparatorRegex);
-    for (final part in parts) {
-      buffer.write(part[0].toUpperCase());
-      buffer.write(part.substring(1).toLowerCase());
+    for (final part in parts.where((part) => part.isNotEmpty)) {
+      buffer.write(capitalize(part));
       buffer.write(' ');
     }
     field.mutate(buffer.toString().trim());
@@ -2074,24 +2071,16 @@ class SchemaCompiler {
 
   static void _toSentenceCase(
       VineValidationContext ctx, VineFieldContext field) {
-    final buffer = StringBuffer();
     final parts = (field.value as String).split(_wordSeparatorRegex);
-    buffer.write(parts.first[0].toUpperCase());
-    buffer.write(parts.first.substring(1).toLowerCase());
-    for (final part in parts.skip(1)) {
-      buffer.write(' ');
-      buffer.write(part.toLowerCase());
-    }
-    field.mutate(buffer.toString());
+    field.mutate(capitalize(parts.join(' ').trimLeft()));
   }
 
   static void _toCapitalCase(
       VineValidationContext ctx, VineFieldContext field) {
     final buffer = StringBuffer();
     final parts = (field.value as String).split(_wordSeparatorRegex);
-    for (final part in parts) {
-      buffer.write(part[0].toUpperCase());
-      buffer.write(part.substring(1).toLowerCase());
+    for (final part in parts.where((part) => part.isNotEmpty)) {
+      buffer.write(capitalize(part));
       buffer.write(' ');
     }
     field.mutate(buffer.toString().trim());

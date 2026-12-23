@@ -962,6 +962,46 @@ void main() {
     });
   });
 
+  group('Case conversions with repeated, leading or trailing separators', () {
+    final conversions = <String, (VineRule, Map<String, String>)>{
+      'toCamelCase': (
+        VineToCamelCaseRule(),
+        {'a__b': 'aB', '_ab': 'Ab', 'ab-': 'ab', '': '', '__': ''}
+      ),
+      'toPascalCase': (
+        VineToPascalCaseRule(),
+        {'a__b': 'AB', '_ab': 'Ab', 'ab-': 'Ab', '': '', '__': ''}
+      ),
+      'toTitleCase': (
+        VineToTitleCaseRule(),
+        {'a__bc': 'A Bc', '_ab': 'Ab', 'ab-': 'Ab', '': '', '__': ''}
+      ),
+      'toCapitalCase': (
+        VineToCapitalCaseRule(),
+        {'a__bc': 'A Bc', '_ab': 'Ab', 'ab-': 'Ab', '': '', '__': ''}
+      ),
+      'toSentenceCase': (
+        VineToSentenceCaseRule(),
+        {'a__bc': 'A  bc', '_AB_CD': 'Ab cd', 'ab-': 'Ab ', '': '', '__': ''}
+      ),
+    };
+
+    for (final MapEntry(key: name, value: (rule, expected))
+        in conversions.entries) {
+      test(name, () {
+        final schema = vine.object({
+          'v': VineStringSchema([VineStringRule(null), rule])
+        });
+        final validator = vine.compile(schema);
+
+        for (final MapEntry(key: input, value: output) in expected.entries) {
+          expect(validator.validate({'v': input})['v'], output);
+          expect(vine.validate({'v': input}, schema)['v'], output);
+        }
+      });
+    }
+  });
+
   group('Rules whose default message was missing', () {
     test('requiredIfMissing reports an error when it applies', () {
       final validator = vine.compile(vine.object({

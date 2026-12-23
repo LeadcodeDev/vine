@@ -12,6 +12,11 @@ const _tilde = 0x7E;
 
 final _atomSymbols = "!#\$%&'*+-/=?^_`{|}~".codeUnits.toSet();
 
+String capitalize(String text) {
+  if (text.isEmpty) return text;
+  return text[0].toUpperCase() + text.substring(1).toLowerCase();
+}
+
 bool isEmailSimd(String input) {
   final length = input.length;
   int atIndex = -1;
